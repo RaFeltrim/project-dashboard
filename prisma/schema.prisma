@@ -71,6 +71,13 @@ enum InvoiceStatus {
   ERROR
 }
 
+enum SettlementMethod {
+  PIX
+  BOLETO
+  OFFSET
+  REFUND_CREDIT
+}
+
 // ==========================================
 // AUTH MODELS
 // ==========================================
@@ -96,6 +103,7 @@ model User {
   mercadoPagoConfig  MercadoPagoConfig?
   vaults             Vault[]
   pluggyItems        PluggyItem[]
+  settlements        Settlement[]
 }
 
 model Account {
@@ -165,6 +173,8 @@ model Stakeholder {
   updatedAt   DateTime        @updatedAt
   user        User            @relation(fields: [userId], references: [id], onDelete: Cascade)
   allocations TransactionAllocation[]
+  settlementsFrom Settlement[] @relation("SettlementFrom")
+  settlementsTo   Settlement[] @relation("SettlementTo")
 
   @@unique([userId, name])
   @@index([userId, active])
@@ -319,6 +329,7 @@ model Invoice {
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
   user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  settlements   Settlement[]
 
   @@index([userId, motor, status])
   @@index([userId, billingPeriod])
@@ -404,4 +415,31 @@ model PluggyInvestment {
   updatedAt      DateTime  @updatedAt
   
   item           PluggyItem @relation(fields: [pluggyItemId], references: [id], onDelete: Cascade)
+}
+
+// ==========================================
+// SETTLEMENTS (acertos entre stakeholders)
+// ==========================================
+
+model Settlement {
+  id                String           @id @default(cuid())
+  userId            String
+  fromStakeholderId String
+  toStakeholderId   String
+  invoiceId         String?
+  amount            Decimal          @db.Decimal(12, 2)
+  method            SettlementMethod @default(PIX)
+  settledAt         DateTime
+  note              String?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  user            User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fromStakeholder Stakeholder @relation("SettlementFrom", fields: [fromStakeholderId], references: [id], onDelete: Cascade)
+  toStakeholder   Stakeholder @relation("SettlementTo", fields: [toStakeholderId], references: [id], onDelete: Cascade)
+  invoice         Invoice?    @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+
+  @@index([userId, settledAt])
+  @@index([fromStakeholderId, settledAt])
+  @@index([toStakeholderId, settledAt])
 }

@@ -7,6 +7,7 @@ import { fastChatRouter } from "./fastChat";
 import { categoryRouter } from "./category";
 import { transactionRouter } from "./transaction";
 import { vaultRouter } from "./vault";
+import { settlementRouter } from "./settlement";
 
 export const appRouter = createTRPCRouter({
   recurringCharge: recurringChargeRouter,
@@ -17,6 +18,7 @@ export const appRouter = createTRPCRouter({
   category: categoryRouter,
   transaction: transactionRouter,
   vault: vaultRouter,
+  settlement: settlementRouter,
 });
 
 export type AppRouter = typeof appRouter;
