@@ -10,6 +10,7 @@ import { vaultRouter } from "./vault";
 import { settlementRouter } from "./settlement";
 import { fundingSourceRouter } from "./fundingSource";
 import { tagRouter } from "./tag";
+import { goalRouter } from "./goal";
 
 export const appRouter = createTRPCRouter({
   recurringCharge: recurringChargeRouter,
@@ -23,6 +24,7 @@ export const appRouter = createTRPCRouter({
   settlement: settlementRouter,
   fundingSource: fundingSourceRouter,
   tag: tagRouter,
+  goal: goalRouter,
 });
 
 export type AppRouter = typeof appRouter;
