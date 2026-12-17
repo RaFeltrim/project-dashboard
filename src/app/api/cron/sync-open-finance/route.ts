@@ -85,16 +85,16 @@ export async function GET(req: NextRequest) {
 
         syncLogs.push(`Item ${dbItem.name} sincronizado. Saldo+Invest: ${totalBalance}`);
 
-      } catch (err: any) {
+      } catch (err) {
         console.error(`Erro ao sincronizar Item ${dbItem.pluggyItemId}:`, err);
-        syncLogs.push(`Erro no Item ${dbItem.name}: ${err.message}`);
+        syncLogs.push(`Erro no Item ${dbItem.name}: ${(err instanceof Error ? err.message : String(err))}`);
       }
     }
 
     return NextResponse.json({ success: true, logs: syncLogs });
 
-  } catch (error: any) {
+  } catch (error) {
     console.error("[cron/sync-open-finance] Error:", error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ error: (error instanceof Error ? error.message : String(error)) }, { status: 500 });
   }
 }
