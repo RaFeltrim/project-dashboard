@@ -13,6 +13,7 @@ import { tagRouter } from "./tag";
 import { goalRouter } from "./goal";
 import { backupRouter } from "./backup";
 import { quickEntryRouter } from "./quickEntry";
+import { kpisRouter } from "./kpis";
 
 export const appRouter = createTRPCRouter({
   recurringCharge: recurringChargeRouter,
@@ -29,6 +30,7 @@ export const appRouter = createTRPCRouter({
   goal: goalRouter,
   backup: backupRouter,
   quickEntry: quickEntryRouter,
+  kpis: kpisRouter,
 });
 
 export type AppRouter = typeof appRouter;
