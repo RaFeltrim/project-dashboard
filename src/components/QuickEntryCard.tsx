@@ -39,7 +39,7 @@ export function QuickEntryCard({ month, year }: { month: number; year: number })
         <input
           value={text}
           onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => { if (e.key === "Enter" && text.trim()) create.mutate({ text }); }}
+          onKeyDown={(e) => { if (e.key === "Enter" && text.trim() && !create.isPending) create.mutate({ text }); }}
           placeholder="-50 ifood · +2000 salario · 35,90 mercado #casa @maria"
           className="flex-1 min-w-0 bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500"
           aria-label="Lançamento rápido"
