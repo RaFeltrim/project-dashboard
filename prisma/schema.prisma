@@ -187,6 +187,9 @@ model FundingSource {
   type            FundingSourceType @default(BANK_ACCOUNT)
   provider        String?
   lastFour        String?
+  holderName      String?
+  closingDay      Int?
+  dueDay          Int?
   purpose         String?
   color           String?
   icon            String?
