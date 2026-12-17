@@ -9,6 +9,7 @@ import { DashboardSkeleton } from "../../components/DashboardSkeleton";
 import { StakeholderBalanceCard } from "../../components/StakeholderBalanceCard";
 import { UpcomingDuesCard } from "../../components/UpcomingDuesCard";
 import { InvoiceReconciliationCard } from "../../components/InvoiceReconciliationCard";
+import { ProjectTagsCard } from "../../components/ProjectTagsCard";
 import { PieChart, Pie, Cell, Tooltip as RechartsTooltip, ResponsiveContainer, BarChart, Bar, XAxis, YAxis } from "recharts";
 
 const MONTH_NAMES = [
@@ -89,6 +90,7 @@ export default function Home() {
       <StakeholderBalanceCard month={selectedMonth} year={selectedYear} />
       <UpcomingDuesCard />
       <InvoiceReconciliationCard />
+      <ProjectTagsCard month={selectedMonth} year={selectedYear} />
       {/* HEADER & CHAT RÁPIDO */}
       <div className="flex flex-col md:flex-row gap-6 justify-between items-start md:items-center">
         <div>
