@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { createTRPCRouter, protectedProcedure } from "../trpc";
 import { MotorType } from "@prisma/client";
+import { decimalToCents } from "../../lib/ledger/cumulativeBalance";
+import { projectOccurrences, upcomingDebits } from "../../lib/ledger/recurring";
 
 export const recurringChargeRouter = createTRPCRouter({
   getAll: protectedProcedure
@@ -25,13 +27,23 @@ export const recurringChargeRouter = createTRPCRouter({
       })
     )
     .mutation(async ({ ctx, input }) => {
-      // Logic for nextChargeAt based on startsAt and dayOfMonth
-      const now = new Date();
-      const nextChargeAt = new Date(input.startsAt);
-      nextChargeAt.setDate(input.dayOfMonth);
-      if (nextChargeAt < now) {
-        nextChargeAt.setMonth(nextChargeAt.getMonth() + 1);
-      }
+      // Próxima ocorrência com clamp (dia 31 em mês curto não transborda).
+      const [first] = projectOccurrences(
+        {
+          id: "",
+          description: input.description,
+          amountCents: 0,
+          dayOfMonth: input.dayOfMonth,
+          active: true,
+          startsAt: input.startsAt,
+          isInstallment: input.isInstallment,
+          installmentIndex: input.isInstallment ? 1 : null,
+          installmentTotal: input.installmentTotal ?? null,
+        },
+        new Date(),
+        1,
+      );
+      const nextChargeAt = first ? new Date(`${first}T12:00:00Z`) : null;
 
       return ctx.prisma.recurringCharge.create({
         data: {
@@ -48,6 +60,37 @@ export const recurringChargeRouter = createTRPCRouter({
           notes: input.notes,
         },
       });
+    }),
+
+  /** Débitos automáticos projetados na janela (issue #6). */
+  upcoming: protectedProcedure
+    .input(
+      z
+        .object({
+          windowDays: z.number().int().min(1).max(90).default(30),
+          alertDays: z.number().int().min(0).max(90).default(3),
+        })
+        .default({ windowDays: 30, alertDays: 3 }),
+    )
+    .query(async ({ ctx, input }) => {
+      const charges = await ctx.prisma.recurringCharge.findMany({
+        where: { userId: ctx.session.user.id, active: true },
+      });
+      const debits = upcomingDebits(
+        charges.map((charge) => ({
+          ...charge,
+          amountCents: decimalToCents(charge.amount),
+        })),
+        new Date(),
+        input.windowDays,
+        input.alertDays,
+      );
+      return {
+        windowDays: input.windowDays,
+        alertDays: input.alertDays,
+        totalCents: debits.reduce((sum, debit) => sum + debit.amountCents, 0),
+        debits,
+      };
     }),
 
   toggleActive: protectedProcedure

@@ -11,6 +11,7 @@ import { UpcomingDuesCard } from "../../components/UpcomingDuesCard";
 import { InvoiceReconciliationCard } from "../../components/InvoiceReconciliationCard";
 import { ProjectTagsCard } from "../../components/ProjectTagsCard";
 import { CategoryGoalsCard } from "../../components/CategoryGoalsCard";
+import { RecurringDebitsCard } from "../../components/RecurringDebitsCard";
 import { PieChart, Pie, Cell, Tooltip as RechartsTooltip, ResponsiveContainer, BarChart, Bar, XAxis, YAxis } from "recharts";
 
 const MONTH_NAMES = [
@@ -93,6 +94,7 @@ export default function Home() {
       <InvoiceReconciliationCard />
       <ProjectTagsCard month={selectedMonth} year={selectedYear} />
       <CategoryGoalsCard month={selectedMonth} year={selectedYear} />
+      <RecurringDebitsCard />
       {/* HEADER & CHAT RÁPIDO */}
       <div className="flex flex-col md:flex-row gap-6 justify-between items-start md:items-center">
         <div>
