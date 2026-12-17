@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { PrismaClient } from "@prisma/client";
-import { pluggyClient, getAccounts, getTransactions, getInvestments } from "../../../../lib/integrations/pluggy";
+import { getPluggyClient, getAccounts, getTransactions, getInvestments } from "../../../../lib/integrations/pluggy";
 
 const prisma = new PrismaClient();
 
@@ -21,7 +21,7 @@ export async function GET(req: NextRequest) {
     for (const dbItem of pluggyItems) {
       try {
         // Verificar status no Pluggy
-        const pluggyItemData = await pluggyClient.fetchItem(dbItem.pluggyItemId);
+        const pluggyItemData = await getPluggyClient().fetchItem(dbItem.pluggyItemId);
         
         if (pluggyItemData.status !== "UPDATED") {
           await prisma.pluggyItem.update({
