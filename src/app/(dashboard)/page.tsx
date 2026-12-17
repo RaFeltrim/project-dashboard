@@ -16,6 +16,7 @@ import { QuickEntryCard } from "../../components/QuickEntryCard";
 import { FilteredKpisCard } from "../../components/FilteredKpisCard";
 import { RiskQueueCard } from "../../components/RiskQueueCard";
 import { InsightCard } from "../../components/InsightCard";
+import { DemoCard } from "../../components/DemoCard";
 import { PieChart, Pie, Cell, Tooltip as RechartsTooltip, ResponsiveContainer, BarChart, Bar, XAxis, YAxis } from "recharts";
 
 const MONTH_NAMES = [
@@ -103,6 +104,7 @@ export default function Home() {
       <FilteredKpisCard month={selectedMonth} year={selectedYear} />
       <RiskQueueCard month={selectedMonth} year={selectedYear} />
       <InsightCard month={selectedMonth} year={selectedYear} />
+      <DemoCard />
       {/* HEADER & CHAT RÁPIDO */}
       <div className="flex flex-col md:flex-row gap-6 justify-between items-start md:items-center">
         <div>
