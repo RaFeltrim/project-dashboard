@@ -1,6 +1,9 @@
 import { z } from "zod";
 import { createTRPCRouter, protectedProcedure } from "../trpc";
-import { MotorType, InvoiceStatus, InvoiceOrigin, ExpenseSection, Prisma } from "@prisma/client";
+import { MotorType, InvoiceStatus, InvoiceOrigin, ExpenseSection, ImportBatchStatus, ImportSourceType, Prisma } from "@prisma/client";
+import { TRPCError } from "@trpc/server";
+import { checkImportDuplicate, duplicateImportMessage, registerImportBatch } from "../importBatch";
+import { diffImportItems } from "../../lib/ledger/importBatch";
 import { decimalToCents } from "../../lib/ledger/cumulativeBalance";
 import { evaluateReconciliation } from "../../lib/ledger/reconciliation";
 import { parseCSV } from "../../lib/parsers/csvParser";
@@ -20,6 +23,24 @@ export const invoiceRouter = createTRPCRouter({
       })
     )
     .mutation(async ({ ctx, input }) => {
+      // Idempotência (#10): mesmo conteúdo já importado bloqueia antes
+      // de gastar parse/IA. PDF hasheia os bytes, texto hasheia normalizado.
+      const isPdf = input.fileName.endsWith(".pdf");
+      const hashContent = isPdf
+        ? Buffer.from(input.content, "base64")
+        : input.content;
+      const duplicateCheck = await checkImportDuplicate(
+        ctx.prisma,
+        ctx.session.user.id,
+        hashContent,
+      );
+      if (duplicateCheck.isDuplicate) {
+        throw new TRPCError({
+          code: "CONFLICT",
+          message: duplicateImportMessage(duplicateCheck),
+        });
+      }
+
       let parsedData: Prisma.InputJsonValue | null = null;
       let status: InvoiceStatus = InvoiceStatus.PENDING;
       let errorMessage: string | null = null;
@@ -62,6 +83,18 @@ export const invoiceRouter = createTRPCRouter({
         errorMessage = err instanceof Error ? err.message : String(err);
       }
 
+      const batch = await registerImportBatch(ctx.prisma, {
+        userId: ctx.session.user.id,
+        sourceType: isPdf ? ImportSourceType.PDF : ImportSourceType.MANUAL,
+        fileName: input.fileName,
+        contentSha256: duplicateCheck.contentSha256,
+        motor: input.motor,
+        status:
+          status === InvoiceStatus.ERROR
+            ? ImportBatchStatus.FAILED
+            : ImportBatchStatus.COMPLETED,
+      });
+
       return ctx.prisma.invoice.create({
         data: {
           userId: ctx.session.user.id,
@@ -70,6 +103,7 @@ export const invoiceRouter = createTRPCRouter({
           rawContent: input.content,
           status,
           errorMessage,
+          importBatchId: batch.id,
           parsedData: parsedData ? parsedData : undefined,
         },
       });
@@ -116,6 +150,18 @@ export const invoiceRouter = createTRPCRouter({
       // 🔒 LGPD Security Gate: verificar propriedade da invoice
       if (invoice.userId !== ctx.session.user.id) {
         throw new Error("Acesso negado: esta fatura não pertence ao usuário informado.");
+      }
+
+      // Idempotência (#10): confirmar de novo duplicaria as transações.
+      if (
+        invoice.status === InvoiceStatus.CONFIRMED ||
+        invoice.status === InvoiceStatus.RECONCILED
+      ) {
+        throw new TRPCError({
+          code: "CONFLICT",
+          message:
+            "Esta fatura já foi confirmada; confirmar de novo duplicaria os lançamentos.",
+        });
       }
 
       // Use a Prisma transaction to ensure Vault deductions are ACID
@@ -200,7 +246,12 @@ export const invoiceRouter = createTRPCRouter({
         where: { userId: ctx.session.user.id },
         orderBy: { createdAt: "desc" },
         take: input?.limit ?? 10,
-        include: { transactions: { select: { amount: true } } },
+        include: {
+          transactions: { select: { amount: true } },
+          importBatch: {
+            select: { sourceType: true, fileName: true, contentSha256: true, createdAt: true },
+          },
+        },
       });
       return invoices.map((invoice) => ({
         id: invoice.id,
@@ -210,6 +261,14 @@ export const invoiceRouter = createTRPCRouter({
         dueDate: invoice.dueDate,
         origin: invoice.origin,
         status: invoice.status,
+        importBatch: invoice.importBatch
+          ? {
+              sourceType: invoice.importBatch.sourceType,
+              fileName: invoice.importBatch.fileName,
+              contentSha256Short: invoice.importBatch.contentSha256.slice(0, 8),
+              importedAt: invoice.importBatch.createdAt,
+            }
+          : null,
         reconciliation: evaluateReconciliation({
           statementTotalCents:
             invoice.totalAmount === null ? null : decimalToCents(invoice.totalAmount),
@@ -310,5 +369,58 @@ export const invoiceRouter = createTRPCRouter({
         data: { status: InvoiceStatus.RECONCILED },
       });
       return { invoice: updated, reconciliation };
+    }),
+
+  // 8. Preview de importação: novos x duplicados x sem dono (#10)
+  previewDuplicates: protectedProcedure
+    .input(
+      z.object({
+        transactions: z.array(
+          z.object({
+            date: z.string(),
+            description: z.string(),
+            amount: z.number(),
+            categoryName: z.string().optional(),
+          }),
+        ),
+      }),
+    )
+    .query(async ({ ctx, input }) => {
+      const existing = await ctx.prisma.transaction.findMany({
+        where: { userId: ctx.session.user.id },
+        select: {
+          normalizedDescription: true,
+          amount: true,
+          occurredAt: true,
+          installmentIndex: true,
+          installmentCount: true,
+        },
+      });
+      const diff = diffImportItems(
+        input.transactions.map((t) => ({
+          description: t.description,
+          amountCents: Math.round(t.amount * 100),
+          // dd/mm/yyyy -> ISO para casar com occurredAt; outros formatos
+          // (ex. "10 AGO") ficam como estão e podem não casar no diff.
+          date: /^\d{2}\/\d{2}\/\d{4}$/.test(t.date)
+            ? `${t.date.slice(6)}-${t.date.slice(3, 5)}-${t.date.slice(0, 2)}`
+            : t.date,
+          categoryName: t.categoryName ?? null,
+        })),
+        existing.map((t) => ({
+          description: t.normalizedDescription,
+          amountCents: decimalToCents(t.amount),
+          date: t.occurredAt.toISOString().slice(0, 10),
+          installmentIndex: t.installmentIndex,
+          installmentCount: t.installmentCount,
+        })),
+      );
+      return {
+        newCount: diff.newItems.length,
+        duplicateCount: diff.duplicateItems.length,
+        pendingOwnerCount: diff.pendingOwnerItems.length,
+        duplicateItems: diff.duplicateItems,
+        pendingOwnerItems: diff.pendingOwnerItems,
+      };
     }),
 });

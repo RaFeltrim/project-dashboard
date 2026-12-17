@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { GmailService } from "../../../../server/services/gmailService";
 import { extractTextFromPDF } from "../../../../lib/parsers/pdfParser";
-import { PrismaClient, MotorType, InvoiceStatus, Prisma } from "@prisma/client";
+import { PrismaClient, MotorType, InvoiceStatus, ImportBatchStatus, ImportSourceType, Prisma } from "@prisma/client";
+import { checkImportDuplicate, registerImportBatch } from "../../../../server/importBatch";
 import { callGeminiJSON } from "../../../../lib/integrations/gemini";
 import { NUBANK_RATEIO_SYSTEM_PROMPT, buildNubankPrompt, NUBANK_SCHEMA } from "../../../../lib/ai/nubank-prompt";
 import { SANTANDER_SYSTEM_PROMPT, buildSantanderPrompt, SANTANDER_SCHEMA } from "../../../../lib/ai/santander-prompt";
@@ -40,6 +41,9 @@ export async function GET(req: NextRequest) {
       const fullMsg = await gmailService.getMessageDetails(msg.id);
       const pdfBuffer = await gmailService.getPdfAttachment(fullMsg.id!, fullMsg.payload!);
       if (pdfBuffer) {
+        // Idempotência (#10): mesmo PDF já importado é pulado.
+        const duplicateCheck = await checkImportDuplicate(prisma, adminUser.id, pdfBuffer);
+        if (duplicateCheck.isDuplicate) continue;
         const pdfText = await extractTextFromPDF(pdfBuffer);
         
         let parsedData: unknown = null;
@@ -66,6 +70,14 @@ export async function GET(req: NextRequest) {
           }
         }
 
+        const batch = await registerImportBatch(prisma, {
+          userId: adminUser.id,
+          sourceType: ImportSourceType.PDF,
+          fileName,
+          contentSha256: duplicateCheck.contentSha256,
+          motor: MotorType.NUBANK_RATEIO,
+          status: status === InvoiceStatus.ERROR ? ImportBatchStatus.FAILED : ImportBatchStatus.COMPLETED,
+        });
         await prisma.invoice.create({
           data: {
             userId: adminUser.id,
@@ -74,6 +86,7 @@ export async function GET(req: NextRequest) {
             rawContent: pdfText || "(Sem texto extraído)",
             status,
             errorMessage,
+            importBatchId: batch.id,
             parsedData: parsedData ? (parsedData as Prisma.InputJsonValue) : undefined,
           },
         });
@@ -98,6 +111,8 @@ export async function GET(req: NextRequest) {
       const fullMsg = await gmailService.getMessageDetails(msg.id);
       const pdfBuffer = await gmailService.getPdfAttachment(fullMsg.id!, fullMsg.payload!);
       if (pdfBuffer) {
+        const duplicateCheck = await checkImportDuplicate(prisma, adminUser.id, pdfBuffer);
+        if (duplicateCheck.isDuplicate) continue;
         // Usa a senha definida no ENV (o CPF)
         const password = process.env.SANTANDER_INVOICE_PASSWORD; 
         const pdfText = await extractTextFromPDF(pdfBuffer, password);
@@ -126,6 +141,14 @@ export async function GET(req: NextRequest) {
           }
         }
 
+        const batch = await registerImportBatch(prisma, {
+          userId: adminUser.id,
+          sourceType: ImportSourceType.PDF,
+          fileName,
+          contentSha256: duplicateCheck.contentSha256,
+          motor: MotorType.SANTANDER,
+          status: status === InvoiceStatus.ERROR ? ImportBatchStatus.FAILED : ImportBatchStatus.COMPLETED,
+        });
         await prisma.invoice.create({
           data: {
             userId: adminUser.id,
@@ -134,6 +157,7 @@ export async function GET(req: NextRequest) {
             rawContent: pdfText || "(Sem texto extraído)",
             status,
             errorMessage,
+            importBatchId: batch.id,
             parsedData: parsedData ? (parsedData as Prisma.InputJsonValue) : undefined,
           },
         });
