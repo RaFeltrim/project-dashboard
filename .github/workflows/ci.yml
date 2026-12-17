@@ -17,19 +17,19 @@ jobs:
         with:
           node-version: '22'
           cache: 'npm'
-          
+      
       - name: Install dependencies
         run: npm ci
 
       - name: Generate Prisma Client
         run: npx prisma generate
-        
+      
       - name: Run Typecheck
         run: npx tsc --noEmit
 
       - name: Run Linter
         run: npx eslint src/
-        
+      
       - name: Run Unit Tests
         run: npm test
 
@@ -37,8 +37,8 @@ jobs:
         run: npm run build
         env:
           NEXT_TELEMETRY_DISABLED: 1
-          DATABASE_URL: postgresql://finance:finance_dev_2026@localhost:5432/finance_hub
-          DIRECT_URL: postgresql://finance:finance_dev_2026@localhost:5432/finance_hub
-          NEXTAUTH_SECRET: test-secret-ci
+          DATABASE_URL: "${{ secrets.CI_DATABASE_URL || 'postgresql://ci:ci@localhost:5432/ci' }}"
+          DIRECT_URL: "${{ secrets.CI_DIRECT_URL || 'postgresql://ci:ci@localhost:5432/ci' }}"
+          NEXTAUTH_SECRET: "${{ secrets.CI_NEXTAUTH_SECRET || 'ci-ephemeral-secret' }}"
           NEXTAUTH_URL: http://localhost:3000
 
