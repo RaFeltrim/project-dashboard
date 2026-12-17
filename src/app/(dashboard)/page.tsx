@@ -14,6 +14,7 @@ import { CategoryGoalsCard } from "../../components/CategoryGoalsCard";
 import { RecurringDebitsCard } from "../../components/RecurringDebitsCard";
 import { QuickEntryCard } from "../../components/QuickEntryCard";
 import { FilteredKpisCard } from "../../components/FilteredKpisCard";
+import { RiskQueueCard } from "../../components/RiskQueueCard";
 import { PieChart, Pie, Cell, Tooltip as RechartsTooltip, ResponsiveContainer, BarChart, Bar, XAxis, YAxis } from "recharts";
 
 const MONTH_NAMES = [
@@ -99,6 +100,7 @@ export default function Home() {
       <RecurringDebitsCard />
       <QuickEntryCard month={selectedMonth} year={selectedYear} />
       <FilteredKpisCard month={selectedMonth} year={selectedYear} />
+      <RiskQueueCard month={selectedMonth} year={selectedYear} />
       {/* HEADER & CHAT RÁPIDO */}
       <div className="flex flex-col md:flex-row gap-6 justify-between items-start md:items-center">
         <div>
