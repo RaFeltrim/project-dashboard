@@ -1,5 +1,27 @@
 import { prisma } from "../../lib/prisma";
 import { MotorType } from "@prisma/client";
+import { projectOccurrences } from "../../lib/ledger/recurring";
+
+/** Próxima ocorrência mensal após a atual, com clamp de dia 31 (issue #6). */
+function advance(
+  charge: { dayOfMonth: number; startsAt: Date; endsAt: Date | null; isInstallment: boolean; installmentTotal: number | null; nextChargeAt: Date | null },
+  nextIndex: number | null,
+): Date {
+  const after = new Date(charge.nextChargeAt ?? new Date());
+  after.setUTCDate(after.getUTCDate() + 1);
+  const [next] = projectOccurrences(
+    {
+      id: "", description: "", amountCents: 0,
+      dayOfMonth: charge.dayOfMonth, active: true,
+      startsAt: charge.startsAt, endsAt: charge.endsAt,
+      isInstallment: charge.isInstallment,
+      installmentIndex: nextIndex, installmentTotal: charge.installmentTotal,
+    },
+    after,
+    1,
+  );
+  return next ? new Date(`${next}T12:00:00Z`) : after;
+}
 
 export async function processRecurringCharges() {
   console.log("Executando job de Cartão Tia (Recorrências)...");
@@ -51,11 +73,11 @@ export async function processRecurringCharges() {
         nextChargeAt = charge.nextChargeAt as Date; // Mantém o mesmo, inativo
       } else {
         nextIndex = charge.installmentIndex + 1;
-        nextChargeAt.setMonth(nextChargeAt.getMonth() + 1);
+        nextChargeAt = advance(charge, nextIndex);
       }
     } else {
       // Recorrência infinita
-      nextChargeAt.setMonth(nextChargeAt.getMonth() + 1);
+      nextChargeAt = advance(charge, nextIndex);
     }
 
     await prisma.recurringCharge.update({
