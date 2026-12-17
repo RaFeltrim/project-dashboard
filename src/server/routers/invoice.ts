@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { createTRPCRouter, protectedProcedure } from "../trpc";
-import { MotorType, InvoiceStatus, ExpenseSection, Prisma } from "@prisma/client";
+import { MotorType, InvoiceStatus, InvoiceOrigin, ExpenseSection, Prisma } from "@prisma/client";
+import { decimalToCents } from "../../lib/ledger/cumulativeBalance";
+import { evaluateReconciliation } from "../../lib/ledger/reconciliation";
 import { parseCSV } from "../../lib/parsers/csvParser";
 import { extractTextFromPDF } from "../../lib/parsers/pdfParser";
 import { callGeminiJSON } from "../../lib/integrations/gemini";
@@ -77,9 +79,13 @@ export const invoiceRouter = createTRPCRouter({
   getParsedInvoice: protectedProcedure
     .input(z.object({ invoiceId: z.string() }))
     .query(async ({ ctx, input }) => {
-      return ctx.prisma.invoice.findUnique({
+      const invoice = await ctx.prisma.invoice.findUnique({
         where: { id: input.invoiceId },
       });
+      if (invoice && invoice.userId !== ctx.session.user.id) {
+        throw new Error("Acesso negado: esta fatura não pertence ao usuário informado.");
+      }
+      return invoice;
     }),
 
   // 3. Confirmar a listagem (transformar em transações reais)
@@ -159,6 +165,7 @@ export const invoiceRouter = createTRPCRouter({
               normalizedDescription: t.description,
               amount: t.amount,
               occurredAt: dateObj,
+              invoiceId: invoice.id,
               vaultId: t.vaultId,
             }
           });
@@ -183,5 +190,125 @@ export const invoiceRouter = createTRPCRouter({
 
         return createdTxs;
       });
+    }),
+
+  // 4. Faturas recentes com resumo de conciliação
+  listRecent: protectedProcedure
+    .input(z.object({ limit: z.number().min(1).max(50).default(10) }).optional())
+    .query(async ({ ctx, input }) => {
+      const invoices = await ctx.prisma.invoice.findMany({
+        where: { userId: ctx.session.user.id },
+        orderBy: { createdAt: "desc" },
+        take: input?.limit ?? 10,
+        include: { transactions: { select: { amount: true } } },
+      });
+      return invoices.map((invoice) => ({
+        id: invoice.id,
+        motor: invoice.motor,
+        fileName: invoice.fileName,
+        billingPeriod: invoice.billingPeriod,
+        dueDate: invoice.dueDate,
+        origin: invoice.origin,
+        status: invoice.status,
+        reconciliation: evaluateReconciliation({
+          statementTotalCents:
+            invoice.totalAmount === null ? null : decimalToCents(invoice.totalAmount),
+          lineAmountsCents: invoice.transactions.map((t) => decimalToCents(t.amount)),
+          origin: invoice.origin,
+        }),
+      }));
+    }),
+
+  // 5. Atualizar metadados da fatura (vencimento, total oficial, origem)
+  updateMeta: protectedProcedure
+    .input(
+      z.object({
+        invoiceId: z.string(),
+        dueDate: z.string().datetime().nullable().optional(),
+        totalAmount: z.number().nullable().optional(),
+        origin: z.nativeEnum(InvoiceOrigin).optional(),
+        billingPeriod: z.string().nullable().optional(),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      const invoice = await ctx.prisma.invoice.findUnique({
+        where: { id: input.invoiceId },
+      });
+      if (!invoice) throw new Error("Invoice não encontrada");
+      if (invoice.userId !== ctx.session.user.id) {
+        throw new Error("Acesso negado: esta fatura não pertence ao usuário informado.");
+      }
+      return ctx.prisma.invoice.update({
+        where: { id: input.invoiceId },
+        data: {
+          dueDate:
+            input.dueDate === undefined
+              ? undefined
+              : input.dueDate === null
+                ? null
+                : new Date(input.dueDate),
+          totalAmount: input.totalAmount,
+          origin: input.origin,
+          billingPeriod: input.billingPeriod,
+        },
+      });
+    }),
+
+  // 6. Vincular transações existentes à fatura
+  linkTransactions: protectedProcedure
+    .input(
+      z.object({
+        invoiceId: z.string(),
+        transactionIds: z.array(z.string()).min(1),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      const invoice = await ctx.prisma.invoice.findUnique({
+        where: { id: input.invoiceId },
+      });
+      if (!invoice) throw new Error("Invoice não encontrada");
+      if (invoice.userId !== ctx.session.user.id) {
+        throw new Error("Acesso negado: esta fatura não pertence ao usuário informado.");
+      }
+      const result = await ctx.prisma.transaction.updateMany({
+        where: { id: { in: input.transactionIds }, userId: ctx.session.user.id },
+        data: { invoiceId: invoice.id },
+      });
+      return { linked: result.count };
+    }),
+
+  // 7. Conciliar: só com divergência zero e origem ORIGINAL
+  reconcile: protectedProcedure
+    .input(z.object({ invoiceId: z.string() }))
+    .mutation(async ({ ctx, input }) => {
+      const invoice = await ctx.prisma.invoice.findUnique({
+        where: { id: input.invoiceId },
+        include: { transactions: { select: { amount: true } } },
+      });
+      if (!invoice) throw new Error("Invoice não encontrada");
+      if (invoice.userId !== ctx.session.user.id) {
+        throw new Error("Acesso negado: esta fatura não pertence ao usuário informado.");
+      }
+      const reconciliation = evaluateReconciliation({
+        statementTotalCents:
+          invoice.totalAmount === null ? null : decimalToCents(invoice.totalAmount),
+        lineAmountsCents: invoice.transactions.map((t) => decimalToCents(t.amount)),
+        origin: invoice.origin,
+      });
+      if (!reconciliation.canReconcile) {
+        const messages = {
+          RECONSTRUCTED_ORIGIN:
+            "Fatura reconstruída sem documento original nunca pode ser conciliada.",
+          MISSING_STATEMENT_TOTAL:
+            "Informe o total oficial da fatura antes de conciliar.",
+          DIVERGENCE: `Divergência de ${reconciliation.divergenceCents} centavos entre as linhas e o total oficial; conciliação bloqueada.`,
+        } as const;
+        throw new Error(messages[reconciliation.blockReason ?? "DIVERGENCE"]);
+      }
+      const updated = await ctx.prisma.invoice.update({
+        where: { id: input.invoiceId },
+        data: { status: InvoiceStatus.RECONCILED },
+      });
+      return { invoice: updated, reconciliation };
     }),
 });
