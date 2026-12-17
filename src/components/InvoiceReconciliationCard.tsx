@@ -58,6 +58,13 @@ export function InvoiceReconciliationCard() {
                     {" "}
                     · {STATUS_LABEL[invoice.status] ?? invoice.status}
                   </span>
+                  {invoice.importBatch ? (
+                    <span className="text-slate-500">
+                      {" "}
+                      · lote {invoice.importBatch.sourceType} #
+                      {invoice.importBatch.contentSha256Short}
+                    </span>
+                  ) : null}
                 </span>
                 <span className="text-right">
                   {r.divergenceCents === null ? (

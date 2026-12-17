@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "../../../server/auth";
 import { extractTextFromPDF } from "../../../lib/parsers/pdfParser";
-import { PrismaClient, MotorType, InvoiceStatus, Prisma } from "@prisma/client";
+import { PrismaClient, MotorType, InvoiceStatus, ImportBatchStatus, ImportSourceType, Prisma } from "@prisma/client";
+import { checkImportDuplicate, duplicateImportMessage, registerImportBatch } from "../../../server/importBatch";
 import { callGeminiJSON } from "../../../lib/integrations/gemini";
 import { NUBANK_RATEIO_SYSTEM_PROMPT, buildNubankPrompt, NUBANK_SCHEMA } from "../../../lib/ai/nubank-prompt";
 import { SANTANDER_SYSTEM_PROMPT, buildSantanderPrompt, SANTANDER_SCHEMA } from "../../../lib/ai/santander-prompt";
@@ -32,6 +33,15 @@ export async function POST(req: NextRequest) {
     const arrayBuffer = await file.arrayBuffer();
     const buffer = Buffer.from(arrayBuffer);
     const fileName = file.name;
+
+    // Idempotência (#10): mesmo PDF já importado bloqueia antes da IA.
+    const duplicateCheck = await checkImportDuplicate(prisma, userId, buffer);
+    if (duplicateCheck.isDuplicate) {
+      return NextResponse.json(
+        { error: duplicateImportMessage(duplicateCheck) },
+        { status: 409 },
+      );
+    }
     
     let parsedData: unknown = null;
     let status: InvoiceStatus = InvoiceStatus.PENDING;
@@ -81,6 +91,18 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    const batch = await registerImportBatch(prisma, {
+      userId,
+      sourceType: ImportSourceType.PDF,
+      fileName,
+      contentSha256: duplicateCheck.contentSha256,
+      motor,
+      status:
+        status === InvoiceStatus.ERROR
+          ? ImportBatchStatus.FAILED
+          : ImportBatchStatus.COMPLETED,
+    });
+
     // Save to DB (store text extracted, not the raw binary)
     const invoice = await prisma.invoice.create({
       data: {
@@ -90,6 +112,7 @@ export async function POST(req: NextRequest) {
         rawContent: pdfText || "(PDF sem texto extraído)",
         status,
         errorMessage,
+        importBatchId: batch.id,
         parsedData: parsedData ? (parsedData as Prisma.InputJsonValue) : undefined,
       },
     });
