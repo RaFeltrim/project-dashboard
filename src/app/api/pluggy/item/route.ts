@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { PrismaClient } from "@prisma/client";
-import { pluggyClient } from "../../../../lib/integrations/pluggy";
+import { getPluggyClient } from "../../../../lib/integrations/pluggy";
 
 const prisma = new PrismaClient();
 
@@ -13,7 +13,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Obter detalhes do item no Pluggy
-    const item = await pluggyClient.fetchItem(itemId);
+    const item = await getPluggyClient().fetchItem(itemId);
 
     // Salvar no banco
     const dbItem = await prisma.pluggyItem.upsert({
@@ -31,8 +31,8 @@ export async function POST(req: NextRequest) {
     });
 
     return NextResponse.json({ success: true, item: dbItem });
-  } catch (error: any) {
+  } catch (error) {
     console.error("[Pluggy Save Item Error]:", error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ error: (error instanceof Error ? error.message : String(error)) }, { status: 500 });
   }
 }

@@ -60,9 +60,9 @@ export async function GET(req: NextRequest) {
               status = InvoiceStatus.ERROR;
               errorMessage = "IA não retornou itens válidos para Nubank.";
             }
-          } catch (err: any) {
+          } catch (err) {
             status = InvoiceStatus.ERROR;
-            errorMessage = "Erro na IA (Nubank): " + err.message;
+            errorMessage = "Erro na IA (Nubank): " + (err instanceof Error ? err.message : String(err));
           }
         }
 
@@ -120,9 +120,9 @@ export async function GET(req: NextRequest) {
               status = InvoiceStatus.ERROR;
               errorMessage = "IA não retornou itens válidos para Santander.";
             }
-          } catch (err: any) {
+          } catch (err) {
             status = InvoiceStatus.ERROR;
-            errorMessage = "Erro na IA (Santander): " + err.message;
+            errorMessage = "Erro na IA (Santander): " + (err instanceof Error ? err.message : String(err));
           }
         }
 
@@ -146,8 +146,8 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({ success: true, processedLogs });
 
-  } catch (error: any) {
+  } catch (error) {
     console.error("[cron/process-invoices] Error:", error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ error: (error instanceof Error ? error.message : String(error)) }, { status: 500 });
   }
 }

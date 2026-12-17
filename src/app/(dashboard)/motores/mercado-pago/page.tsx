@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect } from "react";
 import { useSession } from "next-auth/react";
 import dynamic from "next/dynamic";
 
@@ -16,21 +16,23 @@ export default function MercadoPagoPage() {
   const [isPluggyOpen, setIsPluggyOpen] = useState(false);
   const [statusMsg, setStatusMsg] = useState("");
 
-  const loadConnectToken = useCallback(async () => {
-    try {
-      const res = await fetch("/api/pluggy/token");
-      const data = await res.json();
-      if (data.accessToken) {
-        setConnectToken(data.accessToken);
-      }
-    } catch (err) {
-      console.error("Erro ao carregar token:", err);
-    }
-  }, []);
-
   useEffect(() => {
-    loadConnectToken();
-  }, [loadConnectToken]);
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch("/api/pluggy/token");
+        const data = await res.json();
+        if (!cancelled && data.accessToken) {
+          setConnectToken(data.accessToken);
+        }
+      } catch (err) {
+        console.error("Erro ao carregar token:", err);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const handleOpenPluggy = () => {
     if (!connectToken) {
@@ -40,7 +42,7 @@ export default function MercadoPagoPage() {
     setIsPluggyOpen(true);
   };
 
-  const handlePluggySuccess = async (itemData: any) => {
+  const handlePluggySuccess = async (itemData: { item: { id: string } }) => {
     setIsPluggyOpen(false);
     setStatusMsg("Banco conectado com sucesso! Sincronizando dados...");
     
@@ -62,7 +64,7 @@ export default function MercadoPagoPage() {
     }
   };
 
-  const handlePluggyError = (error: any) => {
+  const handlePluggyError = (error: { message?: string }) => {
     setIsPluggyOpen(false);
     setStatusMsg(`Conexão cancelada ou falhou: ${error.message || "Erro desconhecido"}`);
   };

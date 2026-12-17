@@ -6,7 +6,7 @@ import { PDFParse } from "pdf-parse";
  * Aceita uma senha opcional para PDFs criptografados (ex: Fatura Santander).
  */
 export async function extractTextFromPDF(buffer: Buffer, password?: string): Promise<string> {
-  const options: any = { data: new Uint8Array(buffer) };
+  const options: { data: Uint8Array; password?: string } = { data: new Uint8Array(buffer) };
   
   if (password) {
     options.password = password;

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { PrismaClient } from "@prisma/client";
-import { pluggyClient, getAccounts, getTransactions, getInvestments } from "../../../../lib/integrations/pluggy";
+import { getPluggyClient, getAccounts, getTransactions, getInvestments } from "../../../../lib/integrations/pluggy";
 
 const prisma = new PrismaClient();
 
@@ -21,7 +21,7 @@ export async function GET(req: NextRequest) {
     for (const dbItem of pluggyItems) {
       try {
         // Verificar status no Pluggy
-        const pluggyItemData = await pluggyClient.fetchItem(dbItem.pluggyItemId);
+        const pluggyItemData = await getPluggyClient().fetchItem(dbItem.pluggyItemId);
         
         if (pluggyItemData.status !== "UPDATED") {
           await prisma.pluggyItem.update({
@@ -85,16 +85,16 @@ export async function GET(req: NextRequest) {
 
         syncLogs.push(`Item ${dbItem.name} sincronizado. Saldo+Invest: ${totalBalance}`);
 
-      } catch (err: any) {
+      } catch (err) {
         console.error(`Erro ao sincronizar Item ${dbItem.pluggyItemId}:`, err);
-        syncLogs.push(`Erro no Item ${dbItem.name}: ${err.message}`);
+        syncLogs.push(`Erro no Item ${dbItem.name}: ${(err instanceof Error ? err.message : String(err))}`);
       }
     }
 
     return NextResponse.json({ success: true, logs: syncLogs });
 
-  } catch (error: any) {
+  } catch (error) {
     console.error("[cron/sync-open-finance] Error:", error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ error: (error instanceof Error ? error.message : String(error)) }, { status: 500 });
   }
 }
