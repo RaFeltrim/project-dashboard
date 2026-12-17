@@ -12,6 +12,7 @@ import { fundingSourceRouter } from "./fundingSource";
 import { tagRouter } from "./tag";
 import { goalRouter } from "./goal";
 import { backupRouter } from "./backup";
+import { quickEntryRouter } from "./quickEntry";
 
 export const appRouter = createTRPCRouter({
   recurringCharge: recurringChargeRouter,
@@ -27,6 +28,7 @@ export const appRouter = createTRPCRouter({
   tag: tagRouter,
   goal: goalRouter,
   backup: backupRouter,
+  quickEntry: quickEntryRouter,
 });
 
 export type AppRouter = typeof appRouter;
