@@ -8,6 +8,7 @@ import { useState } from "react";
 import { DashboardSkeleton } from "../../components/DashboardSkeleton";
 import { StakeholderBalanceCard } from "../../components/StakeholderBalanceCard";
 import { UpcomingDuesCard } from "../../components/UpcomingDuesCard";
+import { InvoiceReconciliationCard } from "../../components/InvoiceReconciliationCard";
 import { PieChart, Pie, Cell, Tooltip as RechartsTooltip, ResponsiveContainer, BarChart, Bar, XAxis, YAxis } from "recharts";
 
 const MONTH_NAMES = [
@@ -87,6 +88,7 @@ export default function Home() {
     <div className="space-y-8">
       <StakeholderBalanceCard month={selectedMonth} year={selectedYear} />
       <UpcomingDuesCard />
+      <InvoiceReconciliationCard />
       {/* HEADER & CHAT RÁPIDO */}
       <div className="flex flex-col md:flex-row gap-6 justify-between items-start md:items-center">
         <div>
