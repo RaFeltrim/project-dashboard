@@ -11,6 +11,8 @@ import { extractTextFromPDF } from "../../lib/parsers/pdfParser";
 import { callGeminiJSON } from "../../lib/integrations/gemini";
 import { NUBANK_RATEIO_SYSTEM_PROMPT, buildNubankPrompt } from "../../lib/ai/nubank-prompt";
 import { SANTANDER_SYSTEM_PROMPT, buildSantanderPrompt } from "../../lib/ai/santander-prompt";
+import { MAX_UPLOAD_CONTENT_CHARS, MAX_PDF_TEXT_CHARS, UPLOAD_RATE_LIMIT, truncateForStorage } from "../../lib/limits";
+import { consumeRateLimit } from "../../lib/rateLimit";
 
 export const invoiceRouter = createTRPCRouter({
   // 1. Receber upload e processar o parser
@@ -18,11 +20,20 @@ export const invoiceRouter = createTRPCRouter({
     .input(
       z.object({
         motor: z.nativeEnum(MotorType),
-        fileName: z.string(),
-        content: z.string(), // Texto da fatura, CSV ou Base64 de PDF
+        fileName: z.string().min(1).max(255),
+        // Texto da fatura, CSV ou Base64 de PDF — com teto (antes: sem limite).
+        content: z.string().min(1).max(MAX_UPLOAD_CONTENT_CHARS),
       })
     )
     .mutation(async ({ ctx, input }) => {
+      // Mesmo balde do /api/upload-pdf: upload+IA por usuário.
+      const rate = consumeRateLimit(`upload:${ctx.session.user.id}`, UPLOAD_RATE_LIMIT);
+      if (!rate.allowed) {
+        throw new TRPCError({
+          code: "TOO_MANY_REQUESTS",
+          message: "Muitos uploads em pouco tempo. Aguarde e tente de novo.",
+        });
+      }
       // Idempotência (#10): mesmo conteúdo já importado bloqueia antes
       // de gastar parse/IA. PDF hasheia os bytes, texto hasheia normalizado.
       const isPdf = input.fileName.endsWith(".pdf");
@@ -95,18 +106,29 @@ export const invoiceRouter = createTRPCRouter({
             : ImportBatchStatus.COMPLETED,
       });
 
-      return ctx.prisma.invoice.create({
+      const created = await ctx.prisma.invoice.create({
         data: {
           userId: ctx.session.user.id,
           motor: input.motor,
           fileName: input.fileName,
-          rawContent: input.content,
+          rawContent: truncateForStorage(input.content, MAX_PDF_TEXT_CHARS),
           status,
           errorMessage,
           importBatchId: batch.id,
           parsedData: parsedData ? parsedData : undefined,
         },
+        // Sem rawContent na resposta (pode ter até o teto de caracteres).
+        select: {
+          id: true,
+          motor: true,
+          fileName: true,
+          status: true,
+          errorMessage: true,
+          parsedData: true,
+          createdAt: true,
+        },
       });
+      return created;
     }),
 
   // 2. Buscar invoice pendente
@@ -115,6 +137,21 @@ export const invoiceRouter = createTRPCRouter({
     .query(async ({ ctx, input }) => {
       const invoice = await ctx.prisma.invoice.findUnique({
         where: { id: input.invoiceId },
+        // Sem rawContent: telas de revisão usam parsedData/status.
+        select: {
+          id: true,
+          userId: true,
+          motor: true,
+          fileName: true,
+          status: true,
+          errorMessage: true,
+          parsedData: true,
+          totalAmount: true,
+          userAmount: true,
+          dueDate: true,
+          billingPeriod: true,
+          createdAt: true,
+        },
       });
       if (invoice && invoice.userId !== ctx.session.user.id) {
         throw new Error("Acesso negado: esta fatura não pertence ao usuário informado.");
@@ -131,13 +168,13 @@ export const invoiceRouter = createTRPCRouter({
         targetYear: z.number().optional(),
         transactions: z.array(
           z.object({
-            date: z.string(),
-            description: z.string(),
+            date: z.string().max(32),
+            description: z.string().max(500),
             amount: z.number(),
             categoryName: z.string().optional(), // Stakeholder name
             vaultId: z.string().optional(),
           })
-        ),
+        ).max(1_000),
       })
     )
     .mutation(async ({ ctx, input }) => {

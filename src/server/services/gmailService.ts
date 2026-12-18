@@ -1,4 +1,6 @@
 import { google, gmail_v1 } from 'googleapis';
+import { CRON_MAX_MESSAGES_PER_SOURCE, GMAIL_TIMEOUT_MS } from '../../lib/limits';
+import { withTimeout } from '../../lib/timeout';
 
 export class GmailService {
   private gmail: gmail_v1.Gmail;
@@ -28,11 +30,16 @@ export class GmailService {
   /**
    * Busca a lista de mensagens que correspondem a uma query específica (sem baixar o corpo).
    */
-  async listMessages(query: string) {
-    const response = await this.gmail.users.messages.list({
-      userId: 'me',
-      q: query,
-    });
+  async listMessages(query: string, maxResults: number = CRON_MAX_MESSAGES_PER_SOURCE) {
+    const response = await withTimeout(
+      this.gmail.users.messages.list({
+        userId: 'me',
+        q: query,
+        maxResults,
+      }),
+      GMAIL_TIMEOUT_MS,
+      'Gmail listMessages',
+    );
     return response.data.messages || [];
   }
 
@@ -40,10 +47,11 @@ export class GmailService {
    * Baixa os detalhes completos de uma mensagem pelo ID.
    */
   async getMessageDetails(id: string) {
-    const detail = await this.gmail.users.messages.get({
-      userId: 'me',
-      id: id,
-    });
+    const detail = await withTimeout(
+      this.gmail.users.messages.get({ userId: 'me', id: id }),
+      GMAIL_TIMEOUT_MS,
+      'Gmail getMessageDetails',
+    );
     return detail.data;
   }
 
@@ -74,11 +82,15 @@ export class GmailService {
       return null;
     }
 
-    const attachment = await this.gmail.users.messages.attachments.get({
-      userId: 'me',
-      messageId: messageId,
-      id: attachmentId,
-    });
+    const attachment = await withTimeout(
+      this.gmail.users.messages.attachments.get({
+        userId: 'me',
+        messageId: messageId,
+        id: attachmentId,
+      }),
+      GMAIL_TIMEOUT_MS,
+      'Gmail getPdfAttachment',
+    );
 
     if (attachment.data.data) {
       // Retorna o buffer decodificado
@@ -92,12 +104,14 @@ export class GmailService {
    * Marca a mensagem como lida removendo a label UNREAD.
    */
   async markAsRead(messageId: string) {
-    await this.gmail.users.messages.modify({
-      userId: 'me',
-      id: messageId,
-      requestBody: {
-        removeLabelIds: ['UNREAD'],
-      },
-    });
+    await withTimeout(
+      this.gmail.users.messages.modify({
+        userId: 'me',
+        id: messageId,
+        requestBody: { removeLabelIds: ['UNREAD'] },
+      }),
+      GMAIL_TIMEOUT_MS,
+      'Gmail markAsRead',
+    );
   }
 }

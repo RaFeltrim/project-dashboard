@@ -1,4 +1,6 @@
 import { PluggyClient } from 'pluggy-sdk';
+import { PLUGGY_TIMEOUT_MS } from '../limits';
+import { withTimeout } from '../timeout';
 
 let pluggyClientInstance: PluggyClient | null = null;
 
@@ -24,7 +26,7 @@ export function getPluggyClient(): PluggyClient {
  */
 export async function createConnectToken(itemId?: string) {
   try {
-    const data = await getPluggyClient().createConnectToken(itemId);
+    const data = await withTimeout(getPluggyClient().createConnectToken(itemId), PLUGGY_TIMEOUT_MS, 'Pluggy createConnectToken');
     return data.accessToken;
   } catch (error) {
     console.error("Erro ao gerar Connect Token do Pluggy:", error);
@@ -36,7 +38,7 @@ export async function createConnectToken(itemId?: string) {
  * Busca um Item conectado pelo ID
  */
 export async function getItem(itemId: string) {
-  const item = await getPluggyClient().fetchItem(itemId);
+  const item = await withTimeout(getPluggyClient().fetchItem(itemId), PLUGGY_TIMEOUT_MS, 'Pluggy fetchItem');
   return item;
 }
 
@@ -44,7 +46,7 @@ export async function getItem(itemId: string) {
  * Busca as contas de um Item
  */
 export async function getAccounts(itemId: string) {
-  const accounts = await getPluggyClient().fetchAccounts(itemId);
+  const accounts = await withTimeout(getPluggyClient().fetchAccounts(itemId), PLUGGY_TIMEOUT_MS, 'Pluggy fetchAccounts');
   return accounts;
 }
 
@@ -52,7 +54,7 @@ export async function getAccounts(itemId: string) {
  * Busca as transações de uma conta
  */
 export async function getTransactions(accountId: string) {
-  const transactions = await getPluggyClient().fetchTransactions(accountId);
+  const transactions = await withTimeout(getPluggyClient().fetchTransactions(accountId), PLUGGY_TIMEOUT_MS, 'Pluggy fetchTransactions');
   return transactions;
 }
 
@@ -60,6 +62,6 @@ export async function getTransactions(accountId: string) {
  * Busca investimentos (Ex: Caixinhas) de um Item
  */
 export async function getInvestments(itemId: string) {
-  const investments = await getPluggyClient().fetchInvestments(itemId);
+  const investments = await withTimeout(getPluggyClient().fetchInvestments(itemId), PLUGGY_TIMEOUT_MS, 'Pluggy fetchInvestments');
   return investments;
 }

@@ -1,3 +1,5 @@
+import { MERCADO_PAGO_TIMEOUT_MS } from "../limits";
+
 // Client simples para a API do Mercado Pago
 // No MVP, vamos usar a API REST direta via fetch()
 
@@ -29,10 +31,11 @@ export async function fetchRecentTransactions(accessToken: string, days = 30) {
   const endDateStr = endDate.toISOString();
 
   // Endpoint de busca de pagamentos
-  const url = `${API_BASE_URL}/payments/search?range=date_created&begin_date=${beginDateStr}&end_date=${endDateStr}`;
+  const url = `${API_BASE_URL}/payments/search?range=date_created&begin_date=${beginDateStr}&end_date=${endDateStr}&limit=100`;
 
   const response = await fetch(url, {
     method: "GET",
+    signal: AbortSignal.timeout(MERCADO_PAGO_TIMEOUT_MS),
     headers: {
       Authorization: `Bearer ${accessToken}`,
       "Content-Type": "application/json",

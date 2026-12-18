@@ -5,7 +5,7 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["node-cron", "pdf-parse"],
   experimental: {
     serverActions: {
-      bodySizeLimit: "10mb",
+      bodySizeLimit: "4mb",
     },
   },
 };

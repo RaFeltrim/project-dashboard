@@ -6,6 +6,7 @@ import { checkImportDuplicate, registerImportBatch } from "../../../../server/im
 import { callGeminiJSON } from "../../../../lib/integrations/gemini";
 import { NUBANK_RATEIO_SYSTEM_PROMPT, buildNubankPrompt, NUBANK_SCHEMA } from "../../../../lib/ai/nubank-prompt";
 import { SANTANDER_SYSTEM_PROMPT, buildSantanderPrompt, SANTANDER_SCHEMA } from "../../../../lib/ai/santander-prompt";
+import { CRON_TIME_BUDGET_MS, MAX_UPLOAD_BYTES, truncateForStorage } from "../../../../lib/limits";
 
 const prisma = new PrismaClient();
 
@@ -26,12 +27,18 @@ export async function GET(req: NextRequest) {
     }
 
     const processedLogs: string[] = [];
+    // Orçamento de tempo: para antes dos 60s do maxDuration e deixa o
+    // resto para a próxima execução (checkpoint = invoice já criada /
+    // e-mail marcado como lido; nada é processado pela metade sem registro).
+    const deadline = Date.now() + CRON_TIME_BUDGET_MS;
+    let partial = false;
 
     // ============================================
     // PROCESSAR NUBANK (Mãe: gislainefeltrim@gmail.com)
     // ============================================
     const nubankEmails = await gmailService.listMessages('from:gislainefeltrim@gmail.com has:attachment');
     for (const msg of nubankEmails) {
+      if (Date.now() >= deadline) { partial = true; break; }
       if (!msg.id) continue;
 
       const fileName = `Nubank_Gmail_${msg.id}.pdf`;
@@ -40,7 +47,9 @@ export async function GET(req: NextRequest) {
 
       const fullMsg = await gmailService.getMessageDetails(msg.id);
       const pdfBuffer = await gmailService.getPdfAttachment(fullMsg.id!, fullMsg.payload!);
-      if (pdfBuffer) {
+      if (pdfBuffer && pdfBuffer.length > MAX_UPLOAD_BYTES) {
+        processedLogs.push(`Ignorado (PDF acima do limite): ${fileName}`);
+      } else if (pdfBuffer) {
         // Idempotência (#10): mesmo PDF já importado é pulado.
         const duplicateCheck = await checkImportDuplicate(prisma, adminUser.id, pdfBuffer);
         if (duplicateCheck.isDuplicate) continue;
@@ -83,7 +92,7 @@ export async function GET(req: NextRequest) {
             userId: adminUser.id,
             motor: MotorType.NUBANK_RATEIO,
             fileName,
-            rawContent: pdfText || "(Sem texto extraído)",
+            rawContent: truncateForStorage(pdfText || "(Sem texto extraído)"),
             status,
             errorMessage,
             importBatchId: batch.id,
@@ -100,8 +109,11 @@ export async function GET(req: NextRequest) {
     // ============================================
     // PROCESSAR SANTANDER
     // ============================================
-    const santanderEmails = await gmailService.listMessages('from:faturaporemail@santander.com.br has:attachment');
+    const santanderEmails = partial
+      ? []
+      : await gmailService.listMessages('from:faturaporemail@santander.com.br has:attachment');
     for (const msg of santanderEmails) {
+      if (Date.now() >= deadline) { partial = true; break; }
       if (!msg.id) continue;
 
       const fileName = `Santander_Gmail_${msg.id}.pdf`;
@@ -110,7 +122,9 @@ export async function GET(req: NextRequest) {
 
       const fullMsg = await gmailService.getMessageDetails(msg.id);
       const pdfBuffer = await gmailService.getPdfAttachment(fullMsg.id!, fullMsg.payload!);
-      if (pdfBuffer) {
+      if (pdfBuffer && pdfBuffer.length > MAX_UPLOAD_BYTES) {
+        processedLogs.push(`Ignorado (PDF acima do limite): ${fileName}`);
+      } else if (pdfBuffer) {
         const duplicateCheck = await checkImportDuplicate(prisma, adminUser.id, pdfBuffer);
         if (duplicateCheck.isDuplicate) continue;
         // Usa a senha definida no ENV (o CPF)
@@ -154,7 +168,7 @@ export async function GET(req: NextRequest) {
             userId: adminUser.id,
             motor: MotorType.SANTANDER,
             fileName,
-            rawContent: pdfText || "(Sem texto extraído)",
+            rawContent: truncateForStorage(pdfText || "(Sem texto extraído)"),
             status,
             errorMessage,
             importBatchId: batch.id,
@@ -168,7 +182,7 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    return NextResponse.json({ success: true, processedLogs });
+    return NextResponse.json({ success: true, partial, processedLogs });
 
   } catch (error) {
     console.error("[cron/process-invoices] Error:", error);

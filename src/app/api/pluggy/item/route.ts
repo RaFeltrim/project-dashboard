@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { PrismaClient } from "@prisma/client";
-import { getPluggyClient } from "../../../../lib/integrations/pluggy";
+import { getItem } from "../../../../lib/integrations/pluggy";
 
 const prisma = new PrismaClient();
 
@@ -13,7 +13,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Obter detalhes do item no Pluggy
-    const item = await getPluggyClient().fetchItem(itemId);
+    const item = await getItem(itemId);
 
     // Salvar no banco
     const dbItem = await prisma.pluggyItem.upsert({
