@@ -8,6 +8,7 @@ import {
   DASHBOARD_HISTORY_MAX_MONTHS,
   DASHBOARD_HISTORY_MAX_YEARS,
 } from "../../lib/limits";
+import { computeDashboardTotals, effectiveAmount } from "../../lib/ledger/dashboard";
 
 export const dashboardRouter = createTRPCRouter({
   getConsolidatedData: protectedProcedure
@@ -57,10 +58,9 @@ export const dashboardRouter = createTRPCRouter({
       // take = teto+1 só para detectar truncamento e avisar no retorno.
       const transactionRows = await ctx.prisma.transaction.findMany({
         where: {
-          OR: [
-            { userId: myId },
-            { section: "CASA" }
-          ],
+          // Isolamento de tenant: agregar só o próprio usuário.
+          // O OR por section "CASA" somava dados de outros usuários.
+          userId: myId,
           ...(Object.keys(occurredAtFilter).length > 0 ? { occurredAt: occurredAtFilter } : {})
         },
         orderBy: { occurredAt: 'desc' },
@@ -72,18 +72,7 @@ export const dashboardRouter = createTRPCRouter({
         ? transactionRows.slice(0, DASHBOARD_MAX_TRANSACTIONS)
         : transactionRows;
 
-      const getEffectiveAmount = (t: typeof transactions[0]) => {
-        const val = Number(t.amount);
-        return t.section === "CASA" ? val / 2 : val;
-      };
-
-      const totalExpense = transactions
-        .filter(t => getEffectiveAmount(t) < 0 && t.section !== "MAE" && t.section !== "TERCEIROS")
-        .reduce((acc, t) => acc + Math.abs(getEffectiveAmount(t)), 0);
-        
-      const totalIncome = transactions
-        .filter(t => getEffectiveAmount(t) > 0 && t.section !== "MAE" && t.section !== "TERCEIROS")
-        .reduce((acc, t) => acc + getEffectiveAmount(t), 0);
+      const { totalExpense, totalIncome, statsByMotor } = computeDashboardTotals(transactions);
 
       // 2. Alertas: Recorrências que vão cair nos próximos 5 dias
       const next5Days = new Date();
@@ -120,16 +109,6 @@ export const dashboardRouter = createTRPCRouter({
       const budgetLeft = monthlyBudget - totalExpense;
       const dailyRecommended = budgetLeft > 0 ? budgetLeft / daysRemaining : 0;
 
-      // 5. Histórico por motor (Em JS por causa da regra do CASA)
-      const statsByMotor: Record<string, number> = {};
-      
-      transactions
-        .filter(t => t.section !== 'MAE' && t.section !== 'TERCEIROS' && getEffectiveAmount(t) < 0)
-        .forEach(t => {
-          const m = t.motor || "MANUAL";
-          statsByMotor[m] = (statsByMotor[m] || 0) + Math.abs(getEffectiveAmount(t));
-        });
-
       // 6. Agrupamentos Temporais (Dia, Mês, Ano)
       const groupedByDay: Record<string, { dateStr: string, expense: number, income: number, dateObj: Date }> = {};
       const groupedByMonth: Record<string, { label: string, expense: number, income: number }> = {};
@@ -147,7 +126,7 @@ export const dashboardRouter = createTRPCRouter({
         const monthLabel = `${monthNames[dt.getMonth()]} ${dt.getFullYear()}`;
         const yearKey = `${dt.getFullYear()}`;
         
-        const amt = getEffectiveAmount(t);
+        const amt = effectiveAmount(t);
         const isExp = amt < 0;
         const absAmt = Math.abs(amt);
 

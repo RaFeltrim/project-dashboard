@@ -67,7 +67,7 @@ export function StakeholderBalanceCard({
                 }
               >
                 {formatCents(row.finalBalanceCents)}
-                <span className="text-slate-500 font-normal">
+                <span className="text-slate-400 font-normal">
                   {row.finalBalanceCents > 0
                     ? " a receber"
                     : row.finalBalanceCents < 0

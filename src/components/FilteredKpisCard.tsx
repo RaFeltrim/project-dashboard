@@ -22,14 +22,20 @@ export function FilteredKpisCard({ month, year }: { month: number; year: number 
   return (
     <section aria-label="KPIs filtrados" className="bg-slate-900 border border-slate-800 p-4 rounded-xl shadow-sm">
       <h2 className="text-sm font-semibold text-slate-200">KPIs do recorte</h2>
-      <div className="mt-3 flex flex-wrap gap-2">
-        <select value={fundingSourceId} onChange={(e) => setFundingSourceId(e.target.value)}
-          className="bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100" aria-label="Conta">
+      <div className="mt-3 flex flex-wrap gap-3">
+        <div>
+          <label htmlFor="kpis-conta" className="mb-1 block text-sm text-slate-300">Conta</label>
+          <select id="kpis-conta" value={fundingSourceId} onChange={(e) => setFundingSourceId(e.target.value)}
+            className="min-h-[44px] bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100">
           <option value="">Todas as contas</option>
           {(accounts ?? []).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-        </select>
-        <input value={tagSlug} onChange={(e) => setTagSlug(e.target.value)} placeholder="tag (ex.: casa)"
-          className="bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500" aria-label="Tag" />
+          </select>
+        </div>
+        <div>
+          <label htmlFor="kpis-tag" className="mb-1 block text-sm text-slate-300">Tag</label>
+          <input id="kpis-tag" value={tagSlug} onChange={(e) => setTagSlug(e.target.value)} placeholder="tag (ex.: casa)"
+            className="min-h-[44px] bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100 placeholder:text-slate-400" />
+        </div>
       </div>
       {kpis ? (
         <dl className="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">

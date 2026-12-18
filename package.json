@@ -15,7 +15,8 @@
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:push": "prisma db push",
-    "db:seed": "prisma db seed"
+    "db:seed": "prisma db seed",
+    "test:e2e:smoke": "playwright test src/tests/e2e/smoke.spec.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

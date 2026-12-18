@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { PrismaClient } from "@prisma/client";
-import { getItem, getAccounts, getInvestments } from "../../../../lib/integrations/pluggy";
+import { getItem } from "../../../../lib/integrations/pluggy";
 import { CRON_MAX_PLUGGY_ITEMS, CRON_TIME_BUDGET_MS } from "../../../../lib/limits";
+import { getPluggyClient, getAccounts, getTransactions, getInvestments } from "../../../../lib/integrations/pluggy";
+import { isAuthorizedCronRequest } from "../../../../lib/cronAuth";
 
 const prisma = new PrismaClient();
 
@@ -10,8 +12,7 @@ export const maxDuration = 60;
 
 export async function GET(req: NextRequest) {
   try {
-    const authHeader = req.headers.get("authorization");
-    if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+    if (!isAuthorizedCronRequest(req.headers.get("authorization"))) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 

@@ -108,7 +108,7 @@ export function consumeRateLimit(
 ): RateLimitResult {
   const before = peekRateLimit(key, options, now);
   if (!before.allowed) return before;
-  return recordRateLimitHit(key, options, now);
+  return { ...recordRateLimitHit(key, options, now), allowed: true };
 }
 
 /** Zera a chave (ex.: login bem-sucedido). */

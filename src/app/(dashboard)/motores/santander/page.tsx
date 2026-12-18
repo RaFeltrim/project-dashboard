@@ -177,11 +177,11 @@ export default function SantanderPage() {
           <div className="flex items-center justify-center w-full">
             <label htmlFor="dropzone-file" className="flex flex-col items-center justify-center w-full h-40 border-2 border-slate-700 border-dashed rounded-lg cursor-pointer bg-slate-950 hover:bg-slate-900 transition-colors">
               <div className="flex flex-col items-center justify-center pt-5 pb-6">
-                <svg className="w-8 h-8 mb-4 text-slate-500" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 20 16">
+                <svg className="w-8 h-8 mb-4 text-slate-400" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 20 16">
                   <path stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 13h3a3 3 0 0 0 0-6h-.025A5.56 5.56 0 0 0 16 6.5 5.5 5.5 0 0 0 5.207 5.021C5.137 5.017 5.071 5 5 5a4 4 0 0 0 0 8h2.167M10 15V6m0 0L8 8m2-2 2 2"/>
                 </svg>
                 <p className="mb-2 text-sm text-slate-400"><span className="font-semibold">Clique para fazer upload</span> ou arraste e solte</p>
-                <p className="text-xs text-slate-500">Arquivos .CSV ou .PDF são suportados</p>
+                <p className="text-xs text-slate-400">Arquivos .CSV ou .PDF são suportados</p>
               </div>
               <input id="dropzone-file" type="file" className="hidden" accept=".csv, .pdf" onChange={handleFileUpload} />
             </label>
@@ -199,20 +199,23 @@ export default function SantanderPage() {
                 <h3 className="text-lg font-semibold text-slate-200">Prévia de Importação ({parsedTransactions.length} itens)</h3>
                 <p className="text-sm text-slate-400 mt-1">Total da fatura: <span className="font-bold text-red-400">R$ {totalInvoice.toFixed(2)}</span></p>
                 <div className="mt-3 flex items-center gap-2 bg-slate-900/50 p-2 rounded-lg border border-slate-800/50">
-                  <label className="text-sm text-slate-300 font-medium">Mês da Fatura:</label>
-                  <select 
+                  <label htmlFor="santander-mes" className="text-sm text-slate-300 font-medium">Mês da Fatura:</label>
+                  <select
+                    id="santander-mes"
                     value={targetMonth} 
                     onChange={(e) => setTargetMonth(parseInt(e.target.value))}
-                    className="bg-slate-950 border border-slate-700 text-slate-200 text-sm rounded p-1.5 focus:border-red-500 focus:ring-1 focus:ring-red-500 outline-none"
+                    className="min-h-[44px] bg-slate-950 border border-slate-700 text-slate-200 text-base rounded px-3 py-2"
                   >
                     {["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"].map((m, i) => (
                       <option key={i} value={i}>{m}</option>
                     ))}
                   </select>
-                  <select 
+                  <label htmlFor="santander-ano" className="sr-only">Ano da fatura</label>
+                  <select
+                    id="santander-ano"
                     value={targetYear} 
                     onChange={(e) => setTargetYear(parseInt(e.target.value))}
-                    className="bg-slate-950 border border-slate-700 text-slate-200 text-sm rounded p-1.5 focus:border-red-500 focus:ring-1 focus:ring-red-500 outline-none"
+                    className="min-h-[44px] bg-slate-950 border border-slate-700 text-slate-200 text-base rounded px-3 py-2"
                   >
                     {[2024, 2025, 2026, 2027].map(y => (
                       <option key={y} value={y}>{y}</option>
@@ -230,8 +233,8 @@ export default function SantanderPage() {
             </div>
 
             <div className="overflow-x-auto">
-              <table className="w-full text-sm text-left text-slate-400">
-                <thead className="text-xs text-slate-500 uppercase bg-slate-950 border-b border-slate-800">
+              <table className="w-full min-w-[560px] text-sm text-left text-slate-300">
+                <thead className="text-xs text-slate-400 uppercase bg-slate-950 border-b border-slate-800">
                   <tr>
                     <th className="px-4 py-3">Data</th>
                     <th className="px-4 py-3">Descrição Original</th>
@@ -264,23 +267,26 @@ export default function SantanderPage() {
                     {isReviewMode && (
                       <tr key={`config-${idx}`} className="border-b border-slate-800 bg-slate-900/30">
                         <td colSpan={4} className="px-4 py-2">
-                          <div className="flex justify-end gap-6 items-center">
+                          <div className="flex flex-wrap justify-end gap-6 items-center">
                             <div className="flex items-center gap-2 text-xs">
-                              <label className="text-slate-400">Adiantar Parcelas:</label>
-                              <input 
+                              <label htmlFor={`santander-adiantar-${idx}`} className="text-sm text-slate-300">Adiantar Parcelas:</label>
+                              <input
+                                id={`santander-adiantar-${idx}`}
+                                inputMode="numeric"
                                 type="number" 
                                 min="0" 
                                 value={advancements[idx] || 0}
                                 onChange={(e) => setAdvancements({...advancements, [idx]: parseInt(e.target.value) || 0})}
-                                className="w-16 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-slate-200"
+                                className="min-h-[44px] w-20 bg-slate-900 border border-slate-700 rounded px-3 py-2 text-base text-slate-200"
                               />
                             </div>
                             <div className="flex items-center gap-2 text-xs">
-                              <label className="text-slate-400">Abater da Caixinha:</label>
-                              <select 
+                              <label htmlFor={`santander-caixinha-${idx}`} className="text-sm text-slate-300">Abater da Caixinha:</label>
+                              <select
+                                id={`santander-caixinha-${idx}`}
                                 value={vaultSelections[idx] || ""}
                                 onChange={(e) => setVaultSelections({...vaultSelections, [idx]: e.target.value})}
-                                className="w-32 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-slate-200"
+                                className="min-h-[44px] w-40 bg-slate-900 border border-slate-700 rounded px-3 py-2 text-base text-slate-200"
                               >
                                 <option value="">Nenhuma</option>
                                 {vaults.map(v => (
