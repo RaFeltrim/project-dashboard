@@ -1,3 +1,4 @@
+import { describe, it, expect, afterEach } from "vitest";
 import { NextRequest } from "next/server";
 import { GET as syncOpenFinance } from "../../src/app/api/cron/sync-open-finance/route";
 import { GET as processInvoices } from "../../src/app/api/cron/process-invoices/route";

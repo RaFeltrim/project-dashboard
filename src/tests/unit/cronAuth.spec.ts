@@ -1,3 +1,4 @@
+import { describe, it, expect } from "vitest";
 import { isAuthorizedCronRequest } from "../../lib/cronAuth";
 
 describe("isAuthorizedCronRequest (fail-closed)", () => {
