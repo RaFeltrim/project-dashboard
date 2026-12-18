@@ -119,39 +119,44 @@ export default function CartaoTiaPage() {
 
             <form onSubmit={handleCreate} className="space-y-4">
               <div>
-                <label className="block text-sm font-medium text-slate-400 mb-1">Descrição</label>
+                <label htmlFor="tia-descricao" className="block text-sm font-medium text-slate-400 mb-1">Descrição</label>
                 <input
+                  id="tia-descricao"
                   type="text"
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   placeholder="Ex: Compra Sofá ou Fone de Ouvido"
-                  className="w-full bg-slate-950 border border-slate-800 rounded-md px-3 py-2 text-sm text-slate-200 focus:outline-none focus:ring-2 focus:ring-yellow-500"
+                  className="w-full bg-slate-950 border border-slate-800 rounded-md px-3 py-2 text-base min-h-[44px] text-slate-200"
                   required
                 />
               </div>
               
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-medium text-slate-400 mb-1">Valor da Parcela (R$)</label>
+                  <label htmlFor="tia-valor" className="block text-sm font-medium text-slate-400 mb-1">Valor da Parcela (R$)</label>
                   <input
+                    id="tia-valor"
+                    inputMode="decimal"
                     type="number"
                     step="0.01"
                     value={amount}
                     onChange={(e) => setAmount(e.target.value)}
                     placeholder="120.00"
-                    className="w-full bg-slate-950 border border-slate-800 rounded-md px-3 py-2 text-sm text-slate-200 focus:outline-none focus:ring-2 focus:ring-yellow-500"
+                    className="w-full bg-slate-950 border border-slate-800 rounded-md px-3 py-2 text-base min-h-[44px] text-slate-200"
                     required
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-slate-400 mb-1">Dia Vencimento</label>
+                  <label htmlFor="tia-dia" className="block text-sm font-medium text-slate-400 mb-1">Dia Vencimento</label>
                   <input
+                    id="tia-dia"
+                    inputMode="numeric"
                     type="number"
                     min="1"
                     max="31"
                     value={dayOfMonth}
                     onChange={(e) => setDayOfMonth(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-md px-3 py-2 text-sm text-slate-200 focus:outline-none focus:ring-2 focus:ring-yellow-500"
+                    className="w-full bg-slate-950 border border-slate-800 rounded-md px-3 py-2 text-base min-h-[44px] text-slate-200"
                     required
                   />
                 </div>
@@ -159,14 +164,16 @@ export default function CartaoTiaPage() {
 
               {isInstallment && (
                 <div>
-                  <label className="block text-sm font-medium text-slate-400 mb-1">Total de Parcelas a Pagar</label>
+                  <label htmlFor="tia-parcelas" className="block text-sm font-medium text-slate-400 mb-1">Total de Parcelas a Pagar</label>
                   <input
+                    id="tia-parcelas"
+                    inputMode="numeric"
                     type="number"
                     min="1"
                     max="72"
                     value={installmentsCount}
                     onChange={(e) => setInstallmentsCount(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-md px-3 py-2 text-sm text-slate-200 focus:outline-none focus:ring-2 focus:ring-yellow-500"
+                    className="w-full bg-slate-950 border border-slate-800 rounded-md px-3 py-2 text-base min-h-[44px] text-slate-200"
                     required
                   />
                 </div>
@@ -190,7 +197,7 @@ export default function CartaoTiaPage() {
             </div>
             
             {charges?.length === 0 ? (
-              <div className="p-10 text-center text-slate-500">
+              <div className="p-10 text-center text-slate-400">
                 Nenhum lançamento no cartão da tia ainda.
               </div>
             ) : (

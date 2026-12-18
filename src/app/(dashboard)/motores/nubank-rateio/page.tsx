@@ -244,25 +244,27 @@ export default function NubankRateioPage() {
             <h2 className="text-xl font-semibold mb-4 text-slate-200">Importar Fatura (PDF + Suas Parcelas)</h2>
             
             <div className="mb-4">
-              <label className="block text-sm font-medium text-slate-300 mb-2">1º Selecione o arquivo PDF do Nubank</label>
-              <input 
+              <label htmlFor="nubank-pdf" className="block text-sm font-medium text-slate-300 mb-2">1º Selecione o arquivo PDF do Nubank</label>
+              <input
+                id="nubank-pdf"
                 type="file" 
                 accept=".pdf"
                 onChange={handleFileUpload}
                 className="w-full text-sm text-slate-400 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-purple-50 file:text-purple-700 hover:file:bg-purple-100"
               />
-              {fileName && <p className="text-xs text-slate-500 mt-2 text-emerald-400">✅ Fatura PDF carregada: {fileName}</p>}
+              {fileName && <p className="text-xs text-slate-400 mt-2 text-emerald-400">✅ Fatura PDF carregada: {fileName}</p>}
             </div>
 
             <div className="flex items-center gap-4 my-4">
               <div className="flex-1 border-t border-slate-700"></div>
-              <span className="text-slate-500 text-sm">+</span>
+              <span className="text-slate-400 text-sm">+</span>
               <div className="flex-1 border-t border-slate-700"></div>
             </div>
 
-            <label className="block text-sm font-medium text-slate-300 mb-2">2º Cole os Seus Gastos Pessoais (Opcional, para cruzamento)</label>
+            <label htmlFor="nubank-gastos" className="block text-sm font-medium text-slate-300 mb-2">2º Cole os Seus Gastos Pessoais (Opcional, para cruzamento)</label>
             <textarea
-              className="w-full h-48 bg-slate-950 border border-slate-800 rounded-md p-4 text-sm text-slate-300 focus:outline-none focus:ring-2 focus:ring-purple-500 font-mono resize-none"
+              id="nubank-gastos"
+              className="w-full h-48 bg-slate-950 border border-slate-800 rounded-md p-4 text-sm text-slate-300 focus:ring-2 focus:ring-purple-500 font-mono resize-none"
               placeholder="Cole o texto aqui... (ex: 10 AGO Allura Doces - Parcela 6/6 R$ 75,00)"
               value={invoiceText}
               onChange={(e) => setInvoiceText(e.target.value)}
@@ -307,15 +309,17 @@ export default function NubankRateioPage() {
               {/* Lista de Transações */}
               <div className="flex-1 overflow-y-auto max-h-96 space-y-3 pr-2">
                 <h3 className="text-sm font-semibold text-slate-400 mb-2 uppercase">Transações Extraídas</h3>
-                <p className="text-xs text-slate-500 mb-3">Você pode editar os nomes dos itens antes de salvar.</p>
+                <p className="text-xs text-slate-400 mb-3">Você pode editar os nomes dos itens antes de salvar.</p>
                 {parsedData.itens?.map((item, idx: number) => (
                   <div key={idx} className={`p-3 rounded-lg border ${item.stakeholder === 'PENDING_TAG' ? 'bg-amber-950/30 border-amber-500/50' : 'bg-slate-950 border-slate-800'}`}>
                     <div className="flex justify-between items-start mb-1 gap-2">
                       <div className="flex-1">
-                        <span className="text-slate-500 text-xs mr-2">{item.date}</span>
+                        <span className="text-slate-400 text-xs mr-2">{item.date}</span>
+                        <label htmlFor={`nubank-item-${idx}`} className="sr-only">Nome do item</label>
                         <input
+                          id={`nubank-item-${idx}`}
                           type="text"
-                          className="bg-transparent border-b border-slate-700 hover:border-purple-500 focus:border-purple-500 focus:outline-none text-sm font-medium text-slate-200 w-full transition-colors"
+                          className="min-h-[44px] bg-transparent border-b border-slate-700 hover:border-purple-500 text-base font-medium text-slate-200 w-full transition-colors"
                           value={item.item_real || item.gateway_string}
                           onChange={(e) => handleItemNameChange(idx, e.target.value)}
                         />
@@ -332,10 +336,12 @@ export default function NubankRateioPage() {
                     
                     <div className="flex justify-between items-center mt-2">
                       <div className="flex gap-2">
-                        <select 
+                        <label htmlFor={`nubank-responsavel-${idx}`} className="sr-only">Responsável pelo item</label>
+                        <select
+                          id={`nubank-responsavel-${idx}`}
                           value={item.stakeholder}
                           onChange={(e) => handleStakeholderChange(idx, e.target.value)}
-                          className={`text-[10px] uppercase font-bold px-2 py-0.5 rounded cursor-pointer border-none focus:ring-0 ${
+                          className={`min-h-[44px] text-xs uppercase font-bold px-3 py-2 rounded cursor-pointer border-none ${
                           item.stakeholder === 'SUB_PESSOAL' ? 'bg-purple-500/20 text-purple-400' :
                           item.stakeholder === 'AP' ? 'bg-blue-500/20 text-blue-400' :
                           item.stakeholder === 'TERCEIROS' ? 'bg-amber-500/20 text-amber-400' :
@@ -355,7 +361,7 @@ export default function NubankRateioPage() {
                         )}
                       </div>
                       {item.parcela_atual && item.parcela_total && (
-                        <span className="text-xs text-slate-500">{item.parcela_atual}/{item.parcela_total}</span>
+                        <span className="text-xs text-slate-400">{item.parcela_atual}/{item.parcela_total}</span>
                       )}
                     </div>
                     {item.stakeholder === 'PENDING_TAG' && (
@@ -367,15 +373,17 @@ export default function NubankRateioPage() {
                         {/* Adiantamento de Parcelas */}
                         {item.parcela_atual && item.parcela_total && item.parcela_atual < item.parcela_total && (
                           <div className="flex justify-between items-center text-xs">
-                            <label className="text-slate-400">Adiantar Parcelas:</label>
+                            <label htmlFor={`nubank-adiantar-${idx}`} className="text-sm text-slate-300">Adiantar Parcelas:</label>
                             <div className="flex items-center gap-2">
-                              <input 
-                                type="number" 
-                                min="0" 
+                              <input
+                                id={`nubank-adiantar-${idx}`}
+                                inputMode="numeric"
+                                type="number"
+                                min="0"
                                 max={item.parcela_total - item.parcela_atual}
                                 value={advancements[idx] || 0}
                                 onChange={(e) => setAdvancements({...advancements, [idx]: parseInt(e.target.value) || 0})}
-                                className="w-16 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-slate-200"
+                                className="min-h-[44px] w-20 bg-slate-900 border border-slate-700 rounded px-3 py-2 text-base text-slate-200"
                               />
                             </div>
                           </div>
@@ -383,11 +391,12 @@ export default function NubankRateioPage() {
                         
                         {/* Seleção de Caixinha */}
                         <div className="flex justify-between items-center text-xs">
-                          <label className="text-slate-400">Abater da Caixinha:</label>
-                          <select 
+                          <label htmlFor={`nubank-caixinha-${idx}`} className="text-sm text-slate-300">Abater da Caixinha:</label>
+                          <select
+                            id={`nubank-caixinha-${idx}`}
                             value={vaultSelections[idx] || ""}
                             onChange={(e) => setVaultSelections({...vaultSelections, [idx]: e.target.value})}
-                            className="w-32 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-slate-200"
+                            className="min-h-[44px] w-40 bg-slate-900 border border-slate-700 rounded px-3 py-2 text-base text-slate-200"
                           >
                             <option value="">Nenhuma</option>
                             {vaults.map(v => (
@@ -407,14 +416,16 @@ export default function NubankRateioPage() {
                   <h3 className="text-sm font-semibold text-slate-400 uppercase">Relatório WhatsApp</h3>
                   <button 
                     onClick={copyToClipboard}
-                    className="text-xs bg-slate-800 hover:bg-slate-700 text-slate-300 px-3 py-1 rounded transition-colors"
+                    className="min-h-[44px] text-sm bg-slate-800 hover:bg-slate-700 text-slate-300 px-4 py-2 rounded transition-colors"
                   >
                     Copiar
                   </button>
                 </div>
+                <label htmlFor="nubank-relatorio" className="sr-only">Relatório WhatsApp</label>
                 <textarea
+                  id="nubank-relatorio"
                   readOnly
-                  className="flex-1 w-full bg-slate-950 border border-slate-800 rounded-md p-4 text-sm text-slate-300 focus:outline-none font-mono resize-none min-h-[300px]"
+                  className="flex-1 w-full bg-slate-950 border border-slate-800 rounded-md p-4 text-sm text-slate-300 font-mono resize-none min-h-[300px]"
                   value={parsedData.whatsapp_report || ""}
                 />
               </div>
@@ -422,11 +433,14 @@ export default function NubankRateioPage() {
 
             <div className="bg-slate-900 border border-slate-800 rounded-xl p-6 shadow-sm mb-6">
               <h3 className="text-sm font-semibold text-slate-400 mb-3">Mês de Competência da Fatura (Para o Dashboard)</h3>
-              <div className="flex gap-4">
-                <select 
+              <div className="flex flex-wrap gap-4">
+                <div>
+                  <label htmlFor="nubank-mes" className="mb-1 block text-sm text-slate-300">Mês</label>
+                  <select
+                  id="nubank-mes"
                   value={targetMonth} 
                   onChange={(e) => setTargetMonth(parseInt(e.target.value))}
-                  className="bg-slate-950 border border-slate-800 rounded-md px-3 py-2 text-sm text-slate-200 focus:outline-none focus:ring-2 focus:ring-purple-500"
+                  className="min-h-[44px] bg-slate-950 border border-slate-800 rounded-md px-3 py-2 text-base text-slate-200"
                 >
                   <option value={0}>Janeiro</option>
                   <option value={1}>Fevereiro</option>
@@ -440,18 +454,23 @@ export default function NubankRateioPage() {
                   <option value={9}>Outubro</option>
                   <option value={10}>Novembro</option>
                   <option value={11}>Dezembro</option>
-                </select>
-                <select 
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="nubank-ano" className="mb-1 block text-sm text-slate-300">Ano</label>
+                  <select
+                  id="nubank-ano"
                   value={targetYear} 
                   onChange={(e) => setTargetYear(parseInt(e.target.value))}
-                  className="bg-slate-950 border border-slate-800 rounded-md px-3 py-2 text-sm text-slate-200 focus:outline-none focus:ring-2 focus:ring-purple-500"
+                  className="min-h-[44px] bg-slate-950 border border-slate-800 rounded-md px-3 py-2 text-base text-slate-200"
                 >
                   <option value={2025}>2025</option>
                   <option value={2026}>2026</option>
                   <option value={2027}>2027</option>
-                </select>
+                  </select>
+                </div>
               </div>
-              <p className="text-xs text-slate-500 mt-2">
+              <p className="text-xs text-slate-400 mt-2">
                 As datas originais das compras ({parsedData.mes_referencia}) serão sobrescritas para o dia 1º deste mês no banco de dados, para que apareçam corretamente no fluxo de caixa do Dashboard.
               </p>
             </div>
