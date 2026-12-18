@@ -6,11 +6,14 @@ import { checkImportDuplicate, duplicateImportMessage, registerImportBatch } fro
 import { diffImportItems } from "../../lib/ledger/importBatch";
 import { decimalToCents } from "../../lib/ledger/cumulativeBalance";
 import { evaluateReconciliation } from "../../lib/ledger/reconciliation";
+import { mapStakeholderToSection } from "../../lib/ledger/dashboard";
 import { parseCSV } from "../../lib/parsers/csvParser";
 import { extractTextFromPDF } from "../../lib/parsers/pdfParser";
 import { callGeminiJSON } from "../../lib/integrations/gemini";
 import { NUBANK_RATEIO_SYSTEM_PROMPT, buildNubankPrompt } from "../../lib/ai/nubank-prompt";
 import { SANTANDER_SYSTEM_PROMPT, buildSantanderPrompt } from "../../lib/ai/santander-prompt";
+import { MAX_UPLOAD_CONTENT_CHARS, MAX_PDF_TEXT_CHARS, UPLOAD_RATE_LIMIT, truncateForStorage } from "../../lib/limits";
+import { consumeRateLimit } from "../../lib/rateLimit";
 
 export const invoiceRouter = createTRPCRouter({
   // 1. Receber upload e processar o parser
@@ -18,11 +21,20 @@ export const invoiceRouter = createTRPCRouter({
     .input(
       z.object({
         motor: z.nativeEnum(MotorType),
-        fileName: z.string(),
-        content: z.string(), // Texto da fatura, CSV ou Base64 de PDF
+        fileName: z.string().min(1).max(255),
+        // Texto da fatura, CSV ou Base64 de PDF — com teto (antes: sem limite).
+        content: z.string().min(1).max(MAX_UPLOAD_CONTENT_CHARS),
       })
     )
     .mutation(async ({ ctx, input }) => {
+      // Mesmo balde do /api/upload-pdf: upload+IA por usuário.
+      const rate = consumeRateLimit(`upload:${ctx.session.user.id}`, UPLOAD_RATE_LIMIT);
+      if (!rate.allowed) {
+        throw new TRPCError({
+          code: "TOO_MANY_REQUESTS",
+          message: "Muitos uploads em pouco tempo. Aguarde e tente de novo.",
+        });
+      }
       // Idempotência (#10): mesmo conteúdo já importado bloqueia antes
       // de gastar parse/IA. PDF hasheia os bytes, texto hasheia normalizado.
       const isPdf = input.fileName.endsWith(".pdf");
@@ -95,18 +107,29 @@ export const invoiceRouter = createTRPCRouter({
             : ImportBatchStatus.COMPLETED,
       });
 
-      return ctx.prisma.invoice.create({
+      const created = await ctx.prisma.invoice.create({
         data: {
           userId: ctx.session.user.id,
           motor: input.motor,
           fileName: input.fileName,
-          rawContent: input.content,
+          rawContent: truncateForStorage(input.content, MAX_PDF_TEXT_CHARS),
           status,
           errorMessage,
           importBatchId: batch.id,
           parsedData: parsedData ? parsedData : undefined,
         },
+        // Sem rawContent na resposta (pode ter até o teto de caracteres).
+        select: {
+          id: true,
+          motor: true,
+          fileName: true,
+          status: true,
+          errorMessage: true,
+          parsedData: true,
+          createdAt: true,
+        },
       });
+      return created;
     }),
 
   // 2. Buscar invoice pendente
@@ -115,6 +138,21 @@ export const invoiceRouter = createTRPCRouter({
     .query(async ({ ctx, input }) => {
       const invoice = await ctx.prisma.invoice.findUnique({
         where: { id: input.invoiceId },
+        // Sem rawContent: telas de revisão usam parsedData/status.
+        select: {
+          id: true,
+          userId: true,
+          motor: true,
+          fileName: true,
+          status: true,
+          errorMessage: true,
+          parsedData: true,
+          totalAmount: true,
+          userAmount: true,
+          dueDate: true,
+          billingPeriod: true,
+          createdAt: true,
+        },
       });
       if (invoice && invoice.userId !== ctx.session.user.id) {
         throw new Error("Acesso negado: esta fatura não pertence ao usuário informado.");
@@ -131,13 +169,13 @@ export const invoiceRouter = createTRPCRouter({
         targetYear: z.number().optional(),
         transactions: z.array(
           z.object({
-            date: z.string(),
-            description: z.string(),
+            date: z.string().max(32),
+            description: z.string().max(500),
             amount: z.number(),
             categoryName: z.string().optional(), // Stakeholder name
             vaultId: z.string().optional(),
           })
-        ),
+        ).max(1_000),
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -162,6 +200,28 @@ export const invoiceRouter = createTRPCRouter({
           message:
             "Esta fatura já foi confirmada; confirmar de novo duplicaria os lançamentos.",
         });
+      }
+
+      // Ownership das caixinhas: vaultId vem do cliente; sem esta checagem,
+      // dava para abater (e vincular transação) na caixinha de outro usuário.
+      const requestedVaultIds = [
+        ...new Set(
+          input.transactions
+            .map((t) => t.vaultId)
+            .filter((id): id is string => Boolean(id)),
+        ),
+      ];
+      if (requestedVaultIds.length > 0) {
+        const ownedVaults = await ctx.prisma.vault.findMany({
+          where: { id: { in: requestedVaultIds }, userId: ctx.session.user.id },
+          select: { id: true },
+        });
+        if (ownedVaults.length !== requestedVaultIds.length) {
+          throw new TRPCError({
+            code: "FORBIDDEN",
+            message: "Acesso negado: caixinha não pertence ao usuário.",
+          });
+        }
       }
 
       // Use a Prisma transaction to ensure Vault deductions are ACID
@@ -192,14 +252,7 @@ export const invoiceRouter = createTRPCRouter({
             dateObj = new Date(Date.UTC(input.targetYear, input.targetMonth, 1, 12, 0, 0));
           }
 
-          // Mapear Stakeholder (categoryName) para ExpenseSection
-          const STAKEHOLDER_TO_SECTION: Record<string, ExpenseSection> = {
-            AP: ExpenseSection.CASA,
-            TERCEIROS: ExpenseSection.TERCEIROS,
-            MAE: ExpenseSection.MAE,
-            SUB_PESSOAL: ExpenseSection.PESSOAL,
-          };
-          const sectionVal = STAKEHOLDER_TO_SECTION[t.categoryName ?? ""] ?? ExpenseSection.PESSOAL;
+          const sectionVal = mapStakeholderToSection(t.categoryName) as ExpenseSection;
 
           // Create transaction
           const createdTx = await tx.transaction.create({
@@ -221,10 +274,18 @@ export const invoiceRouter = createTRPCRouter({
           // Se for Santander, amount é negativo, então SOMAMOS o amount negativo no saldo (diminui).
           if (t.vaultId) {
             const amountToDeduct = t.amount < 0 ? Math.abs(t.amount) : t.amount;
-            await tx.vault.update({
-              where: { id: t.vaultId },
+            // Defesa em profundidade: decremento escopado ao dono;
+            // count 0 aborta a transação inteira (rollback).
+            const deducted = await tx.vault.updateMany({
+              where: { id: t.vaultId, userId: ctx.session.user.id },
               data: { balance: { decrement: amountToDeduct } }
             });
+            if (deducted.count !== 1) {
+              throw new TRPCError({
+                code: "FORBIDDEN",
+                message: "Acesso negado: caixinha não pertence ao usuário.",
+              });
+            }
           }
         }
 

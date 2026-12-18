@@ -5,7 +5,7 @@ import { mapCategory } from "../../lib/parsers/categoryMapper";
 
 export const fastChatRouter = createTRPCRouter({
   process: protectedProcedure
-    .input(z.object({ message: z.string() }))
+    .input(z.object({ message: z.string().min(1).max(200) }))
     .mutation(async ({ ctx, input }) => {
       // Regra TDAH: -50 ifood ou +100 pix
       const regex = /^([+-]?\d+(?:[.,]\d{1,2})?)\s+(.+)$/i;

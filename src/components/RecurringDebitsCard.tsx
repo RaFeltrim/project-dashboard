@@ -119,7 +119,7 @@ export function RecurringDebitsCard() {
           type="button"
           onClick={() => handleExport("json")}
           disabled={exporting !== null}
-          className="text-xs px-2 py-1 rounded-md bg-slate-800 text-slate-200 hover:bg-slate-700 disabled:opacity-50"
+          className="text-sm min-h-[44px] px-3 py-2 rounded-md bg-slate-800 text-slate-200 hover:bg-slate-700 disabled:opacity-50"
         >
           {exporting === "json" ? "Gerando…" : "Exportar JSON"}
         </button>
@@ -127,7 +127,7 @@ export function RecurringDebitsCard() {
           type="button"
           onClick={() => handleExport("csv")}
           disabled={exporting !== null}
-          className="text-xs px-2 py-1 rounded-md bg-slate-800 text-slate-200 hover:bg-slate-700 disabled:opacity-50"
+          className="text-sm min-h-[44px] px-3 py-2 rounded-md bg-slate-800 text-slate-200 hover:bg-slate-700 disabled:opacity-50"
         >
           {exporting === "csv" ? "Gerando…" : "Transações CSV"}
         </button>

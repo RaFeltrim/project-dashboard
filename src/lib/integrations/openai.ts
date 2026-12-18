@@ -10,5 +10,7 @@ import OpenAI from "openai";
 // Inicializa o client da OpenAI
 // Requer que OPENAI_API_KEY esteja configurada no .env
 export const openai = new OpenAI({
+  timeout: 15_000,
+  maxRetries: 1,
   apiKey: process.env.OPENAI_API_KEY,
 });

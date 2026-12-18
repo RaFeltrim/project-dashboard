@@ -1,4 +1,6 @@
 import { GoogleGenerativeAI, Schema } from "@google/generative-ai";
+import { GEMINI_TIMEOUT_MS, MAX_AI_PROMPT_CHARS } from "../limits";
+import { withTimeout } from "../timeout";
 
 // Inicializa o client do Google Gemini
 // Requer que GEMINI_API_KEY esteja configurada no .env
@@ -36,7 +38,17 @@ export async function callGeminiJSON(
     },
   });
 
-  const result = await model.generateContent(userPrompt);
+  if (userPrompt.length > MAX_AI_PROMPT_CHARS) {
+    throw new Error(
+      `Prompt acima do limite (${MAX_AI_PROMPT_CHARS} caracteres); fatura grande demais para a IA.`,
+    );
+  }
+
+  const result = await withTimeout(
+    model.generateContent(userPrompt),
+    GEMINI_TIMEOUT_MS,
+    "Gemini",
+  );
 
   let text = result.response.text();
   // Limpeza preventiva de blocos markdown caso o modelo ainda assim os retorne

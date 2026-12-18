@@ -16,7 +16,7 @@ export default function FontesPage() {
       </div>
       <div className="bg-slate-900 border border-slate-800 rounded-xl p-6 shadow-sm">
         {isLoading ? (
-          <p className="text-slate-500 text-sm">Carregando...</p>
+          <p className="text-slate-400 text-sm">Carregando...</p>
         ) : error ? (
           <p className="text-red-400 text-sm">Erro ao carregar contas: {error.message}</p>
         ) : sources && sources.length > 0 ? (
@@ -24,7 +24,7 @@ export default function FontesPage() {
             {sources.map((s) => (
               <div key={s.id} className="bg-slate-950 border border-slate-800 p-4 rounded-lg">
                 <p className="font-medium text-slate-200">{s.name}</p>
-                <p className="text-xs text-slate-500 mt-1">{s.type}{s.lastFour ? ` •••• ${s.lastFour}` : ""}</p>
+                <p className="text-xs text-slate-400 mt-1">{s.type}{s.lastFour ? ` •••• ${s.lastFour}` : ""}</p>
                 {(s.closingDay || s.dueDay) && (
                   <p className="text-xs text-slate-400 mt-2">
                     {s.closingDay ? `Fecha dia ${s.closingDay}` : ""}
@@ -36,7 +36,7 @@ export default function FontesPage() {
             ))}
           </div>
         ) : (
-          <p className="text-slate-500 text-sm">Nenhuma conta encontrada.</p>
+          <p className="text-slate-400 text-sm">Nenhuma conta encontrada.</p>
         )}
       </div>
     </div>

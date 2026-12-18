@@ -63,7 +63,7 @@ export default function CaixinhasPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-end">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="text-3xl font-bold tracking-tight text-slate-100 flex items-center gap-3">
             <span className="w-4 h-4 rounded-full bg-emerald-500"></span>
@@ -75,7 +75,7 @@ export default function CaixinhasPage() {
         </div>
         <button 
           onClick={() => setIsCreating(true)}
-          className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-md font-medium transition-colors shadow-sm"
+          className="btn-primary bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm"
         >
           + Nova Caixinha
         </button>
@@ -86,35 +86,38 @@ export default function CaixinhasPage() {
           <h2 className="text-xl font-semibold mb-4 text-emerald-400">Criar Nova Caixinha</h2>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-medium text-slate-300 mb-1">Nome da Caixinha (ex: Reserva de Emergência)</label>
-              <input 
+              <label htmlFor="caixinha-nome" className="block text-sm font-medium text-slate-300 mb-1">Nome da Caixinha (ex: Reserva de Emergência)</label>
+              <input
+                id="caixinha-nome"
                 type="text" 
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-700 rounded-md px-3 py-2 text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                className="w-full bg-slate-950 border border-slate-700 rounded-md px-3 py-2 text-base min-h-[44px] text-slate-200"
               />
             </div>
             <div>
-              <label className="block text-sm font-medium text-slate-300 mb-1">Meta Financeira (Opcional) R$</label>
-              <input 
+              <label htmlFor="caixinha-meta" className="block text-sm font-medium text-slate-300 mb-1">Meta Financeira (Opcional) R$</label>
+              <input
+                id="caixinha-meta"
+                inputMode="decimal"
                 type="number" 
                 value={newTarget}
                 onChange={(e) => setNewTarget(Number(e.target.value))}
-                className="w-full bg-slate-950 border border-slate-700 rounded-md px-3 py-2 text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                className="w-full bg-slate-950 border border-slate-700 rounded-md px-3 py-2 text-base min-h-[44px] text-slate-200"
               />
             </div>
           </div>
           <div className="flex justify-end gap-3 mt-4">
             <button 
               onClick={() => setIsCreating(false)}
-              className="text-slate-400 hover:text-slate-300 px-4 py-2"
+              className="min-h-[44px] rounded-md px-4 py-2 text-slate-300 hover:text-slate-100"
             >
               Cancelar
             </button>
             <button 
               onClick={handleCreate}
               disabled={createVault.isPending || !newName}
-              className="bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white px-4 py-2 rounded-md font-medium transition-colors"
+              className="btn-primary bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white"
             >
               {createVault.isPending ? "Criando..." : "Salvar Caixinha"}
             </button>
@@ -166,33 +169,36 @@ export default function CaixinhasPage() {
                 <div className="mt-auto">
                   {activeVault === vault.id ? (
                     <div className="bg-slate-950 rounded-lg p-3 border border-emerald-500/50">
-                      <label className="block text-xs text-slate-400 mb-1">Valor do Aporte (R$)</label>
+                      <label htmlFor={`aporte-${vault.id}`} className="block text-sm text-slate-300 mb-1">Valor do Aporte (R$)</label>
                       <div className="flex gap-2">
-                        <input 
+                        <input
+                          id={`aporte-${vault.id}`}
+                          inputMode="decimal"
                           type="number" 
                           value={depositAmount}
                           onChange={(e) => setDepositAmount(Number(e.target.value))}
-                          className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-slate-200 focus:outline-none"
+                          className="min-h-[44px] w-full bg-slate-900 border border-slate-700 rounded px-3 py-2 text-base text-slate-200"
                         />
                         <button 
                           onClick={() => handleDeposit(vault.id)}
                           disabled={addFunds.isPending}
-                          className="bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white px-3 py-1 rounded font-medium text-sm"
+                          className="min-h-[44px] min-w-[44px] bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white px-3 py-2 rounded font-medium text-sm"
                         >
                           OK
                         </button>
                         <button 
                           onClick={() => setActiveVault(null)}
-                          className="bg-slate-800 hover:bg-slate-700 text-slate-300 px-3 py-1 rounded text-sm"
+                          className="min-h-[44px] min-w-[44px] bg-slate-800 hover:bg-slate-700 text-slate-300 px-3 py-2 rounded text-sm"
                         >
-                          X
+                          <span aria-hidden="true">X</span>
+                          <span className="sr-only">Cancelar aporte</span>
                         </button>
                       </div>
                     </div>
                   ) : (
                     <button 
                       onClick={() => { setActiveVault(vault.id); setDepositAmount(""); }}
-                      className="w-full border border-emerald-600/50 text-emerald-400 hover:bg-emerald-500/10 font-medium py-2 rounded-md transition-colors"
+                      className="btn-primary w-full border border-emerald-600/50 text-emerald-400 hover:bg-emerald-500/10"
                     >
                       Guardar Dinheiro
                     </button>
@@ -206,7 +212,7 @@ export default function CaixinhasPage() {
               <p className="text-slate-400 mb-4">Você ainda não tem nenhuma caixinha.</p>
               <button 
                 onClick={() => setIsCreating(true)}
-                className="text-emerald-400 hover:text-emerald-300 font-medium"
+                className="btn-primary text-emerald-400 hover:text-emerald-300"
               >
                 Criar a minha primeira
               </button>
