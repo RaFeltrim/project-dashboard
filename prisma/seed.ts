@@ -9,11 +9,15 @@ async function main() {
   // ==========================================
   // 1. USUÁRIO ADMIN
   // ==========================================
-  const passwordHash = await hash("finance2026", 12);
+  const adminPassword = process.env.ADMIN_PASSWORD;
+  if (!adminPassword) {
+    throw new Error("ADMIN_PASSWORD não definida: defina a variável de ambiente antes do seed.");
+  }
+  const passwordHash = await hash(adminPassword, 12);
 
   const user = await prisma.user.upsert({
     where: { email: "rafael@financehub.local" },
-    update: {},
+    update: { passwordHash },
     create: {
       email: "rafael@financehub.local",
       name: "Rafael Feltrim",
