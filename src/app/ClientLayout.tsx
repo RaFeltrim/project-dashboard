@@ -1,11 +1,21 @@
-﻿"use client";
+"use client";
 
 import { useSession } from "next-auth/react";
+import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { LogoutButton } from "../components/LogoutButton";
 
 export function ClientLayout({ children }: { children: React.ReactNode }) {
   const { data: session } = useSession();
+  const pathname = usePathname();
+  const isAuthRoute = pathname === "/login" || pathname?.startsWith("/login/");
+  if (isAuthRoute) {
+    return (
+      <body className="bg-slate-950 text-slate-100 antialiased min-h-screen">
+        <main className="min-h-screen">{children}</main>
+      </body>
+    );
+  }
 
   return (
     <body className="bg-slate-950 text-slate-100 antialiased h-screen flex overflow-hidden">
