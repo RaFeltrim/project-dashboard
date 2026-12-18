@@ -17,6 +17,7 @@ import { kpisRouter } from "./kpis";
 import { risksRouter } from "./risks";
 import { insightRouter } from "./insight";
 import { demoRouter } from "./demo";
+import { financeAgentRouter } from "./financeAgent";
 
 export const appRouter = createTRPCRouter({
   recurringCharge: recurringChargeRouter,
@@ -37,6 +38,7 @@ export const appRouter = createTRPCRouter({
   risks: risksRouter,
   insight: insightRouter,
   demo: demoRouter,
+  financeAgent: financeAgentRouter,
 });
 
 export type AppRouter = typeof appRouter;
