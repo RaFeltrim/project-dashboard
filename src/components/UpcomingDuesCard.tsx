@@ -46,10 +46,10 @@ export function UpcomingDuesCard() {
               <span className="text-slate-200">
                 {source.name}
                 {source.holderName ? (
-                  <span className="text-slate-500"> · {source.holderName}</span>
+                  <span className="text-slate-400"> · {source.holderName}</span>
                 ) : null}
                 {source.lastFour ? (
-                  <span className="text-slate-500"> ····{source.lastFour}</span>
+                  <span className="text-slate-400"> ····{source.lastFour}</span>
                 ) : null}
               </span>
               <span className="text-right">
@@ -66,7 +66,7 @@ export function UpcomingDuesCard() {
                   </span>
                 ) : null}
                 {source.dueInfo.nextClosingDate && source.dueInfo.daysToClosing !== null ? (
-                  <span className="block text-xs text-slate-500">
+                  <span className="block text-xs text-slate-400">
                     fecha {formatDate(source.dueInfo.nextClosingDate)} (
                     {daysLabel(source.dueInfo.daysToClosing)})
                   </span>
