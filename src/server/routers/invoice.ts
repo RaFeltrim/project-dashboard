@@ -164,6 +164,28 @@ export const invoiceRouter = createTRPCRouter({
         });
       }
 
+      // Ownership das caixinhas: vaultId vem do cliente; sem esta checagem,
+      // dava para abater (e vincular transação) na caixinha de outro usuário.
+      const requestedVaultIds = [
+        ...new Set(
+          input.transactions
+            .map((t) => t.vaultId)
+            .filter((id): id is string => Boolean(id)),
+        ),
+      ];
+      if (requestedVaultIds.length > 0) {
+        const ownedVaults = await ctx.prisma.vault.findMany({
+          where: { id: { in: requestedVaultIds }, userId: ctx.session.user.id },
+          select: { id: true },
+        });
+        if (ownedVaults.length !== requestedVaultIds.length) {
+          throw new TRPCError({
+            code: "FORBIDDEN",
+            message: "Acesso negado: caixinha não pertence ao usuário.",
+          });
+        }
+      }
+
       // Use a Prisma transaction to ensure Vault deductions are ACID
       return ctx.prisma.$transaction(async (tx) => {
         const createdTxs = [];
@@ -221,10 +243,18 @@ export const invoiceRouter = createTRPCRouter({
           // Se for Santander, amount é negativo, então SOMAMOS o amount negativo no saldo (diminui).
           if (t.vaultId) {
             const amountToDeduct = t.amount < 0 ? Math.abs(t.amount) : t.amount;
-            await tx.vault.update({
-              where: { id: t.vaultId },
+            // Defesa em profundidade: decremento escopado ao dono;
+            // count 0 aborta a transação inteira (rollback).
+            const deducted = await tx.vault.updateMany({
+              where: { id: t.vaultId, userId: ctx.session.user.id },
               data: { balance: { decrement: amountToDeduct } }
             });
+            if (deducted.count !== 1) {
+              throw new TRPCError({
+                code: "FORBIDDEN",
+                message: "Acesso negado: caixinha não pertence ao usuário.",
+              });
+            }
           }
         }
 

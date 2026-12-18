@@ -20,16 +20,13 @@ export const transactionRouter = createTRPCRouter({
       else if (input.sortBy === "motor") orderBy = { motor: input.sortOrder };
 
       const myId = ctx.session.user.id;
-      // TODO [TECH DEBT]: O filtro `section: "CASA"` não está escopado por userId.
-      // Isso significa que transações CASA criadas por qualquer usuário serão visíveis
-      // para todos. O risco é baixo no MVP (apenas Rafael cria transações CASA via UI),
-      // mas a solução definitiva é adicionar `isShared: Boolean` no schema Transaction
-      // e filtrar por `{ isShared: true }` em vez de usar `section` como proxy.
+      // Isolamento de tenant: section "CASA" NÃO é compartilhamento.
+      // Sem household/membership no schema, listar CASA de todos vazava
+      // as transações de um usuário para qualquer outro logado.
+      // Compartilhar de verdade exige modelo próprio (household + membros),
+      // não um OR por section.
       const where: Prisma.TransactionWhereInput = {
-        OR: [
-          { userId: myId },
-          { section: "CASA" }
-        ]
+        userId: myId,
       };
       if (input.motor) {
         where.motor = input.motor;
@@ -68,8 +65,8 @@ export const transactionRouter = createTRPCRouter({
       const tx = await ctx.prisma.transaction.findUnique({ where: { id: input.id } });
       const myId = ctx.session.user.id;
       
-      // Permitir deletar se for o dono OU se for da CASA (pois é compartilhado)
-      if (!tx || (tx.userId !== myId && tx.section !== "CASA")) {
+      // Só o dono apaga — CASA de outro usuário não é apagável (IDOR).
+      if (!tx || tx.userId !== myId) {
         throw new Error("Acesso negado: transação não encontrada ou não pertence ao usuário.");
       }
       return ctx.prisma.transaction.delete({

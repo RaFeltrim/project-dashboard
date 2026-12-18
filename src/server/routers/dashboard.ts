@@ -47,10 +47,9 @@ export const dashboardRouter = createTRPCRouter({
       
       const transactions = await ctx.prisma.transaction.findMany({
         where: {
-          OR: [
-            { userId: myId },
-            { section: "CASA" }
-          ],
+          // Isolamento de tenant: agregar só o próprio usuário.
+          // O OR por section "CASA" somava dados de outros usuários.
+          userId: myId,
           ...(Object.keys(occurredAtFilter).length > 0 ? { occurredAt: occurredAtFilter } : {})
         },
         orderBy: { occurredAt: 'desc' }
