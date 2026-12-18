@@ -35,20 +35,21 @@ export function QuickEntryCard({ month, year }: { month: number; year: number })
   return (
     <section aria-label="Entrada rápida" className="bg-slate-900 border border-slate-800 p-4 rounded-xl shadow-sm">
       <h2 className="text-sm font-semibold text-slate-200">Entrada rápida</h2>
-      <div className="mt-3 flex gap-2">
+      <label htmlFor="quick-entry" className="mt-3 block text-sm text-slate-300">Lançamento rápido (ex.: -50 ifood)</label>
+      <div className="mt-2 flex gap-2">
         <input
+          id="quick-entry"
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter" && text.trim() && !create.isPending) create.mutate({ text }); }}
           placeholder="-50 ifood · +2000 salario · 35,90 mercado #casa @maria"
-          className="flex-1 min-w-0 bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500"
-          aria-label="Lançamento rápido"
+          className="input-pill flex-1 min-w-0 bg-slate-800 border border-slate-700 text-slate-100 placeholder:text-slate-400"
         />
         <button
           type="button"
           disabled={!text.trim() || create.isPending}
           onClick={() => create.mutate({ text })}
-          className="bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-sm font-medium px-4 py-2 rounded-lg"
+          className="btn-primary bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-sm"
         >
           Lançar
         </button>

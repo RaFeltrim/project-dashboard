@@ -33,7 +33,7 @@ export function InsightCard({ month, year }: { month: number; year: number }) {
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-sm font-semibold text-slate-200">Insight do mês</h2>
         <button type="button" onClick={copySummary} disabled={!data}
-          className="bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-100 text-xs font-medium px-3 py-1.5 rounded-lg">
+          className="bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-100 text-sm font-medium min-h-[44px] px-4 py-2 rounded-lg">
           Copiar resumo
         </button>
       </div>

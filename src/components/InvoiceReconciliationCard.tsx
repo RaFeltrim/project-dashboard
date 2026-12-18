@@ -52,14 +52,14 @@ export function InvoiceReconciliationCard() {
                 <span className="text-slate-200">
                   {invoice.billingPeriod ?? invoice.fileName ?? invoice.motor}
                   {invoice.origin === "RECONSTRUCTED" ? (
-                    <span className="text-slate-500"> · reconstruída</span>
+                    <span className="text-slate-400"> · reconstruída</span>
                   ) : null}
-                  <span className="text-slate-500">
+                  <span className="text-slate-400">
                     {" "}
                     · {STATUS_LABEL[invoice.status] ?? invoice.status}
                   </span>
                   {invoice.importBatch ? (
-                    <span className="text-slate-500">
+                    <span className="text-slate-400">
                       {" "}
                       · lote {invoice.importBatch.sourceType} #
                       {invoice.importBatch.contentSha256Short}

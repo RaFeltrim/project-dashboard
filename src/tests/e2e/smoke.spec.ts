@@ -18,6 +18,7 @@ test.describe("Smoke CI — telas principais com seed fictício", () => {
     await expect(page.locator("main h1").first()).toContainText("Visão Geral", {
       timeout: 15000,
     });
+    await page.getByText(/Gr.*ficos, motores e hist.*rico/).click();
     await expect(
       page.getByRole("heading", { name: "Caixinhas", exact: true }),
     ).toBeVisible();

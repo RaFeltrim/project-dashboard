@@ -24,6 +24,22 @@ const MONTH_NAMES = [
   "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"
 ];
 
+function formatBRL(value: number): string {
+  return value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+}
+
+/** Secao recolhida: uma coisa por vez, o resto abre sob demanda. */
+function DetailsSection({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <details className="card-token border border-slate-800 bg-slate-900 p-4">
+      <summary className="flex min-h-[44px] cursor-pointer items-center text-base font-semibold text-slate-100">
+        {title}
+      </summary>
+      <div className="mt-4 space-y-6">{children}</div>
+    </details>
+  );
+}
+
 export default function Home() {
   const { data: session } = useSession();
 
@@ -35,24 +51,6 @@ export default function Home() {
   const { data, isLoading, isError, error, refetch } = trpc.dashboard.getConsolidatedData.useQuery(
     { timeRange, statusFilter, selectedMonth, selectedYear }, { enabled: !!session?.user }
   );
-
-  const [fastChatInput, setFastChatInput] = useState("");
-  
-  const fastChat = trpc.fastChat.process.useMutation({
-    onSuccess: (data) => {
-      alert(`Lançado: R$ ${data.transaction.amount} (${data.transaction.rawDescription}) -> Categoria: ${data.categoryGuess}`);
-      setFastChatInput("");
-    },
-    onError: (err) => {
-      alert("Erro: " + err.message);
-    }
-  });
-
-  const handleFastChat = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!fastChatInput) return;
-    fastChat.mutate({ message: fastChatInput });
-  };
 
   const handlePrevMonth = () => {
     setTimeRange('CUSTOM_MONTH');
@@ -86,7 +84,7 @@ export default function Home() {
       <div className="bg-slate-900 border border-red-500/30 rounded-xl p-8 text-center space-y-4">
         <p className="text-red-400 font-medium">Não foi possível carregar o dashboard.</p>
         <p className="text-slate-400 text-sm">{error.message}</p>
-        <button onClick={() => refetch()} className="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-md font-medium">
+        <button type="button" onClick={() => refetch()} className="btn-primary bg-indigo-600 hover:bg-indigo-700 text-white">
           Tentar de novo
         </button>
       </div>
@@ -104,77 +102,55 @@ export default function Home() {
     { name: 'Cartão Tia', value: data.statsByMotor["CARTAO_TIA"] || 0, color: '#eab308' },
   ].filter(m => m.value > 0);
 
+  const periodLabel =
+    timeRange === 'ALL_TIME'
+      ? 'Visão completa de todos os tempos'
+      : timeRange === 'LAST_30_DAYS'
+      ? 'Resumo dos últimos 30 dias'
+      : `Resumo de ${MONTH_NAMES[selectedMonth]} de ${selectedYear}`;
+
+  // Uma proxima acao por vez, na ordem de urgencia.
+  const pendingInvoice = data.pendingInvoices[0];
+  const upcomingCharge = data.upcomingCharges[0];
+  const hasUrgentAction = data.requiresReauth || !!pendingInvoice || !!upcomingCharge;
+
+  const rangeButton = (active: boolean) =>
+    `min-h-[44px] rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+      active
+        ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30'
+        : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+    }`;
+
   return (
-    <div className="space-y-8">
-      <StakeholderBalanceCard month={selectedMonth} year={selectedYear} />
-      <UpcomingDuesCard />
-      <InvoiceReconciliationCard />
-      <ProjectTagsCard month={selectedMonth} year={selectedYear} />
-      <CategoryGoalsCard month={selectedMonth} year={selectedYear} />
-      <RecurringDebitsCard />
-      <QuickEntryCard month={selectedMonth} year={selectedYear} />
-      <FilteredKpisCard month={selectedMonth} year={selectedYear} />
-      <RiskQueueCard month={selectedMonth} year={selectedYear} />
-      <InsightCard month={selectedMonth} year={selectedYear} />
-      <DemoCard />
-      {/* HEADER & CHAT RÁPIDO */}
-      <div className="flex flex-col md:flex-row gap-6 justify-between items-start md:items-center">
+    <div className="space-y-6">
+      {/* MES */}
+      <header className="space-y-4">
         <div>
           <h1 className="text-3xl font-bold tracking-tight text-slate-100">Visão Geral</h1>
-          <p className="text-slate-400 mt-1">
-            {timeRange === 'ALL_TIME' 
-              ? 'Visão completa de todos os tempos' 
-              : timeRange === 'LAST_30_DAYS' 
-              ? 'Resumo dos últimos 30 dias' 
-              : `Resumo de ${MONTH_NAMES[selectedMonth]} de ${selectedYear}`}
-          </p>
+          <p className="text-slate-400 mt-1">{periodLabel}</p>
         </div>
-        
-        {/* FAST CHAT (Fase 7 inline) */}
-        <div className="w-full md:w-96">
-          <form onSubmit={handleFastChat} className="relative">
-            <input 
-              type="text" 
-              value={fastChatInput}
-              onChange={(e) => setFastChatInput(e.target.value)}
-              placeholder="Digite rápido: -50 ifood"
-              className="w-full bg-slate-900 border border-slate-700 rounded-full py-3 px-5 text-sm text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500 shadow-inner"
-            />
-            <button 
-              type="submit"
-              className="absolute right-2 top-2 bg-emerald-600 hover:bg-emerald-500 text-white p-1.5 rounded-full transition-colors"
-            >
-              <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
-                <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-8.707l-3-3a1 1 0 00-1.414 0l-3 3a1 1 0 001.414 1.414L9 9.414V13a1 1 0 102 0V9.414l1.293 1.293a1 1 0 001.414-1.414z" clipRule="evenodd" />
-              </svg>
-            </button>
-          </form>
-        </div>
-      </div>
 
-      {/* FILTROS GLOBAIS COM SELETOR DE MÊS */}
-      <div className="flex flex-col lg:flex-row gap-4 justify-between bg-slate-900 border border-slate-800 p-4 rounded-xl shadow-sm">
-        <div className="flex flex-wrap items-center gap-3">
-          {/* Seletor de Mês e Ano */}
-          <div className="flex items-center bg-slate-950 border border-slate-800 rounded-lg p-1">
-            <button
-              onClick={handlePrevMonth}
-              title="Mês anterior"
-              aria-label="Mês anterior"
-              className="p-1.5 text-slate-400 hover:text-slate-200 hover:bg-slate-800 rounded transition-colors"
-            >
-              <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-              </svg>
-            </button>
-            
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handlePrevMonth}
+            aria-label="Mês anterior"
+            className="flex h-11 w-11 items-center justify-center rounded-lg bg-slate-900 text-slate-300 hover:bg-slate-800"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+            </svg>
+          </button>
+          <div>
+            <label htmlFor="home-mes" className="sr-only">Mês</label>
             <select
+              id="home-mes"
               value={selectedMonth}
               onChange={(e) => {
                 setSelectedMonth(Number(e.target.value));
                 setTimeRange('CUSTOM_MONTH');
               }}
-              className="bg-transparent text-sm font-semibold text-slate-200 border-none focus:ring-0 cursor-pointer px-2 py-1"
+              className="min-h-[44px] rounded-lg border border-slate-800 bg-slate-900 px-3 py-2 text-base font-semibold text-slate-200"
             >
               {MONTH_NAMES.map((name, idx) => (
                 <option key={idx} value={idx} className="bg-slate-900 text-slate-200">
@@ -182,14 +158,17 @@ export default function Home() {
                 </option>
               ))}
             </select>
-
+          </div>
+          <div>
+            <label htmlFor="home-ano" className="sr-only">Ano</label>
             <select
+              id="home-ano"
               value={selectedYear}
               onChange={(e) => {
                 setSelectedYear(Number(e.target.value));
                 setTimeRange('CUSTOM_MONTH');
               }}
-              className="bg-transparent text-sm font-semibold text-slate-200 border-none focus:ring-0 cursor-pointer px-2 py-1"
+              className="min-h-[44px] rounded-lg border border-slate-800 bg-slate-900 px-3 py-2 text-base font-semibold text-slate-200"
             >
               {[2024, 2025, 2026, 2027].map((yr) => (
                 <option key={yr} value={yr} className="bg-slate-900 text-slate-200">
@@ -197,294 +176,207 @@ export default function Home() {
                 </option>
               ))}
             </select>
-
-            <button
-              onClick={handleNextMonth}
-              title="Próximo mês"
-              aria-label="Próximo mês"
-              className="p-1.5 text-slate-400 hover:text-slate-200 hover:bg-slate-800 rounded transition-colors"
-            >
-              <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-              </svg>
-            </button>
           </div>
-
-          {/* Atalhos Rápidos */}
-          <button 
-            onClick={handleCurrentMonth} 
-            className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors ${
-              timeRange === 'CUSTOM_MONTH' && selectedMonth === new Date().getMonth() && selectedYear === new Date().getFullYear()
-                ? 'bg-indigo-500/20 text-indigo-400 border border-indigo-500/30' 
-                : 'bg-slate-800 text-slate-400 hover:bg-slate-700'
-            }`}
+          <button
+            type="button"
+            onClick={handleNextMonth}
+            aria-label="Próximo mês"
+            className="flex h-11 w-11 items-center justify-center rounded-lg bg-slate-900 text-slate-300 hover:bg-slate-800"
           >
-            Mês Atual
-          </button>
-          <button 
-            onClick={() => setTimeRange('LAST_30_DAYS')} 
-            className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors ${
-              timeRange === 'LAST_30_DAYS' 
-                ? 'bg-indigo-500/20 text-indigo-400 border border-indigo-500/30' 
-                : 'bg-slate-800 text-slate-400 hover:bg-slate-700'
-            }`}
-          >
-            Últimos 30 Dias
-          </button>
-          <button 
-            onClick={() => setTimeRange('ALL_TIME')} 
-            className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors ${
-              timeRange === 'ALL_TIME' 
-                ? 'bg-indigo-500/20 text-indigo-400 border border-indigo-500/30' 
-                : 'bg-slate-800 text-slate-400 hover:bg-slate-700'
-            }`}
-          >
-            Todo Período
-          </button>
-        </div>
-
-        <div className="flex flex-wrap gap-2 items-center">
-          <button onClick={() => setStatusFilter('AMBOS')} className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors ${statusFilter === 'AMBOS' ? 'bg-slate-700 text-slate-200 border border-slate-600' : 'bg-slate-800 text-slate-400 hover:bg-slate-700'}`}>Ambos</button>
-          <button onClick={() => setStatusFilter('PAGAR')} className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors ${statusFilter === 'PAGAR' ? 'bg-rose-500/20 text-rose-400 border border-rose-500/30' : 'bg-slate-800 text-slate-400 hover:bg-slate-700'}`}>A Pagar</button>
-          <button onClick={() => setStatusFilter('PAGOS')} className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors ${statusFilter === 'PAGOS' ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : 'bg-slate-800 text-slate-400 hover:bg-slate-700'}`}>Pagos</button>
-        </div>
-      </div>
-
-      {/* ALERTAS PROATIVOS */}
-      {(data.requiresReauth || data.upcomingCharges.length > 0 || data.pendingInvoices.length > 0) && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          
-          {data.requiresReauth && (
-            <div className="md:col-span-2 bg-red-500/10 border border-red-500/50 rounded-xl p-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-              <div className="flex items-center gap-3">
-                <div className="bg-red-500/20 p-2 rounded-lg text-red-500">
-                  <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-                  </svg>
-                </div>
-                <div>
-                  <h3 className="text-red-500 font-bold text-sm">Atenção: Conexão Bancária Expirada</h3>
-                  <p className="text-red-400/90 text-xs">O Open Finance exigiu renovação de acesso. Sem isso, seus saldos estão desatualizados.</p>
-                </div>
-              </div>
-              <Link href="/motores/mercado-pago" className="px-5 py-2.5 bg-red-600 hover:bg-red-500 text-white text-sm font-semibold rounded-lg transition-colors shadow-sm whitespace-nowrap">
-                Reconectar Agora
-              </Link>
-            </div>
-          )}
-          {data.pendingInvoices.map(inv => (
-            <div key={inv.id} className="bg-amber-500/10 border border-amber-500/20 rounded-xl p-4 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="bg-amber-500/20 p-2 rounded-lg text-amber-500">
-                  <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-                  </svg>
-                </div>
-                <div>
-                  <h3 className="text-amber-500 font-semibold text-sm">Fatura Pendente</h3>
-                  <p className="text-amber-400/80 text-xs">Você tem dados de {inv.motor} aguardando revisão</p>
-                </div>
-              </div>
-              <Link href={inv.motor === "SANTANDER" ? `/motores/santander?invoiceId=${inv.id}` : `/motores/nubank-rateio?invoiceId=${inv.id}`} className="px-4 py-2 bg-amber-500/20 hover:bg-amber-500/30 text-amber-400 text-sm font-medium rounded-lg transition-colors">
-                Revisar
-              </Link>
-            </div>
-          ))}
-
-          {data.upcomingCharges.map(charge => (
-            <div key={charge.id} className="bg-red-500/10 border border-red-500/20 rounded-xl p-4 flex items-center justify-between">
-               <div className="flex items-center gap-3">
-                <div className="bg-red-500/20 p-2 rounded-lg text-red-500">
-                  <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                  </svg>
-                </div>
-                <div>
-                  <h3 className="text-red-400 font-semibold text-sm">Vencimento Próximo</h3>
-                  <p className="text-red-400/80 text-xs">{charge.description} vence em {charge.nextChargeAt ? new Date(charge.nextChargeAt).toLocaleDateString() : 'breve'}</p>
-                </div>
-              </div>
-              <div className="text-right">
-                <p className="font-bold text-red-400">R$ {Number(charge.amount).toFixed(2)}</p>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* CARDS PRINCIPAIS */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-        
-        {/* Saldo em Conta (Open Finance) */}
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-sm relative overflow-hidden">
-          <div className="absolute -right-6 -top-6 w-24 h-24 bg-blue-500/10 rounded-full blur-xl"></div>
-          <h2 className="text-slate-400 font-medium text-sm mb-2 flex items-center gap-2">
-            <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
-              <path d="M4 4a2 2 0 00-2 2v1h16V6a2 2 0 00-2-2H4z" />
-              <path fillRule="evenodd" d="M18 9H2v5a2 2 0 002 2h12a2 2 0 002-2V9zM4 13a1 1 0 011-1h1a1 1 0 110 2H5a1 1 0 01-1-1zm5-1a1 1 0 100 2h1a1 1 0 100-2H9z" clipRule="evenodd" />
+            <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
             </svg>
-            Saldo em Contas
-          </h2>
-          <p className="text-3xl font-bold text-slate-100 mb-1">
-            R$ {(data.openFinanceBalance || 0).toFixed(2)}
-          </p>
-          <p className="text-xs text-slate-500 mt-2">Atualizado via Open Finance</p>
+          </button>
         </div>
 
-        {/* Caixinhas / Investimentos */}
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-sm relative overflow-hidden">
-          <div className="absolute -right-6 -top-6 w-24 h-24 bg-purple-500/10 rounded-full blur-xl"></div>
-          <h2 className="text-slate-400 font-medium text-sm mb-2 flex items-center gap-2">
-            <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
-              <path fillRule="evenodd" d="M5 2a1 1 0 011 1v1h1a1 1 0 010 2H6v1a1 1 0 01-2 0V6H3a1 1 0 010-2h1V3a1 1 0 011-1zm0 10a1 1 0 011 1v1h1a1 1 0 110 2H6v1a1 1 0 11-2 0v-1H3a1 1 0 110-2h1v-1a1 1 0 011-1zM12 2a1 1 0 01.967.744L14.146 7.2 17.5 9.134a1 1 0 010 1.732l-3.354 1.935-1.18 4.455a1 1 0 01-1.933 0L9.854 12.8 6.5 10.866a1 1 0 010-1.732l3.354-1.935 1.18-4.455A1 1 0 0112 2z" clipRule="evenodd" />
-            </svg>
-            Caixinhas
-          </h2>
-          <p className="text-3xl font-bold text-purple-400 mb-1">
-            R$ {(data.openFinanceInvestments || 0).toFixed(2)}
-          </p>
-          <p className="text-xs text-slate-500 mt-2">Rendimentos seguros</p>
+        <details>
+          <summary className="flex min-h-[44px] cursor-pointer items-center text-sm font-medium text-slate-300">
+            Outros períodos e status
+          </summary>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <button type="button" onClick={handleCurrentMonth} aria-pressed={timeRange === 'CUSTOM_MONTH' && selectedMonth === new Date().getMonth() && selectedYear === new Date().getFullYear()} className={rangeButton(timeRange === 'CUSTOM_MONTH' && selectedMonth === new Date().getMonth() && selectedYear === new Date().getFullYear())}>
+              Mês Atual
+            </button>
+            <button type="button" onClick={() => setTimeRange('LAST_30_DAYS')} aria-pressed={timeRange === 'LAST_30_DAYS'} className={rangeButton(timeRange === 'LAST_30_DAYS')}>
+              Últimos 30 Dias
+            </button>
+            <button type="button" onClick={() => setTimeRange('ALL_TIME')} aria-pressed={timeRange === 'ALL_TIME'} className={rangeButton(timeRange === 'ALL_TIME')}>
+              Todo Período
+            </button>
+            <button type="button" onClick={() => setStatusFilter('AMBOS')} aria-pressed={statusFilter === 'AMBOS'} className={rangeButton(statusFilter === 'AMBOS')}>Ambos</button>
+            <button type="button" onClick={() => setStatusFilter('PAGAR')} aria-pressed={statusFilter === 'PAGAR'} className={rangeButton(statusFilter === 'PAGAR')}>A Pagar</button>
+            <button type="button" onClick={() => setStatusFilter('PAGOS')} aria-pressed={statusFilter === 'PAGOS'} className={rangeButton(statusFilter === 'PAGOS')}>Pagos</button>
+          </div>
+        </details>
+      </header>
+
+      {/* 3 NUMEROS */}
+      <section aria-label="Resumo do mês" className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div className="card-token border border-slate-800 bg-slate-900 p-5">
+          <h2 className="text-sm font-medium text-slate-400">Saldo em Contas</h2>
+          <p className="mt-2 break-words text-3xl font-bold text-slate-100">{formatBRL(data.openFinanceBalance || 0)}</p>
+          <p className="mt-2 text-xs text-slate-400">Atualizado via Open Finance</p>
         </div>
-        
-        {/* Despesas do Mês */}
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-sm">
-          <h2 className="text-slate-400 font-medium text-sm mb-2">
+        <div className="card-token border border-slate-800 bg-slate-900 p-5">
+          <h2 className="text-sm font-medium text-slate-400">
             {timeRange === 'ALL_TIME' ? 'Total de Despesas' : timeRange === 'LAST_30_DAYS' ? 'Despesas (30 dias)' : `Despesas de ${MONTH_NAMES[selectedMonth]}`}
           </h2>
-          <p className="text-3xl font-bold text-slate-100 mb-1">
-            R$ {data.totalExpense.toFixed(2)}
-          </p>
-          <div className="w-full bg-slate-800 h-1.5 rounded-full mt-4 overflow-hidden">
-            <div className="bg-red-500 h-full" style={{ width: `${Math.min((data.totalExpense / 3000) * 100, 100)}%` }}></div>
+          <p className="mt-2 break-words text-3xl font-bold text-slate-100">{formatBRL(data.totalExpense)}</p>
+          <div className="mt-4 h-1.5 w-full overflow-hidden rounded-full bg-slate-800" aria-hidden="true">
+            <div className="h-full bg-red-500" style={{ width: `${Math.min((data.totalExpense / 3000) * 100, 100)}%` }}></div>
           </div>
-          <p className="text-xs text-slate-500 mt-2 text-right">Teto sugerido: R$ 3000</p>
+          <p className="mt-2 text-right text-xs text-slate-400">Teto sugerido: R$ 3.000</p>
         </div>
-
-        {/* Gasto Diário Sugerido */}
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-sm relative overflow-hidden">
-          <div className="absolute -right-6 -top-6 w-24 h-24 bg-emerald-500/10 rounded-full blur-xl"></div>
-          <h2 className="text-slate-400 font-medium text-sm mb-2">Gasto Diário Recomendado</h2>
-          <p className="text-3xl font-bold text-emerald-400 mb-1">
-            R$ {data.dailyRecommended.toFixed(2)}
-          </p>
-          <p className="text-xs text-slate-500 mt-4 bg-slate-950 p-2 rounded-md inline-block">
-            Baseado no saldo livre de R$ {data.budgetLeft.toFixed(2)}
-          </p>
+        <div className="card-token border border-slate-800 bg-slate-900 p-5">
+          <h2 className="text-sm font-medium text-slate-400">Gasto Diário Recomendado</h2>
+          <p className="mt-2 break-words text-3xl font-bold text-emerald-400">{formatBRL(data.dailyRecommended)}</p>
+          <p className="mt-2 text-xs text-slate-400">Baseado no saldo livre de {formatBRL(data.budgetLeft)}</p>
         </div>
+      </section>
 
-        {/* Breakdown de Motores */}
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-sm flex flex-col">
-          <h2 className="text-slate-400 font-medium text-sm mb-4">Origem dos Gastos</h2>
-          {motorData.length === 0 ? (
-            <p className="text-slate-500 text-sm mt-8 text-center">Sem dados de motores</p>
-          ) : (
-            <div className="h-48 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie data={motorData} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={50} outerRadius={70} stroke="none">
-                    {motorData.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={entry.color} />
-                    ))}
-                  </Pie>
-                  <RechartsTooltip 
-                    formatter={(value) => `R$ ${Number(value || 0).toFixed(2)}`}
-                    contentStyle={{ backgroundColor: '#1e293b', borderColor: '#334155', color: '#f8fafc', borderRadius: '8px' }}
-                    itemStyle={{ color: '#f8fafc' }}
-                  />
-                </PieChart>
-              </ResponsiveContainer>
-            </div>
-          )}
-        </div>
+      {/* PROXIMA ACAO (uma por vez) */}
+      <section aria-label="Próxima ação">
+        {data.requiresReauth ? (
+          <div className="card-token border border-red-500/50 bg-red-500/10 p-4">
+            <h2 className="text-sm font-bold text-red-400">Próxima ação: reconectar o banco</h2>
+            <p className="mt-1 text-sm text-red-300">O Open Finance exigiu renovação de acesso. Sem isso, seus saldos estão desatualizados.</p>
+            <Link href="/motores/mercado-pago" className="btn-primary mt-3 bg-red-600 text-white hover:bg-red-500">
+              Reconectar Agora
+            </Link>
+          </div>
+        ) : pendingInvoice ? (
+          <div className="card-token border border-amber-500/30 bg-amber-500/10 p-4">
+            <h2 className="text-sm font-bold text-amber-400">Próxima ação: revisar fatura pendente</h2>
+            <p className="mt-1 text-sm text-amber-300">Você tem dados de {pendingInvoice.motor} aguardando revisão.</p>
+            <Link
+              href={pendingInvoice.motor === "SANTANDER" ? `/motores/santander?invoiceId=${pendingInvoice.id}` : `/motores/nubank-rateio?invoiceId=${pendingInvoice.id}`}
+              className="btn-primary mt-3 bg-amber-500/20 text-amber-300 hover:bg-amber-500/30"
+            >
+              Revisar
+            </Link>
+          </div>
+        ) : upcomingCharge ? (
+          <div className="card-token border border-red-500/30 bg-red-500/10 p-4">
+            <h2 className="text-sm font-bold text-red-400">Próxima ação: vencimento próximo</h2>
+            <p className="mt-1 text-sm text-red-300">
+              {upcomingCharge.description} ({formatBRL(Number(upcomingCharge.amount))}) vence em{" "}
+              {upcomingCharge.nextChargeAt ? new Date(upcomingCharge.nextChargeAt).toLocaleDateString("pt-BR") : "breve"}.
+            </p>
+          </div>
+        ) : (
+          <QuickEntryCard month={selectedMonth} year={selectedYear} />
+        )}
+      </section>
 
-      </div>
+      {/* RESTO RECOLHIDO */}
+      <DetailsSection title="Detalhes do mês">
+        {hasUrgentAction ? <QuickEntryCard month={selectedMonth} year={selectedYear} /> : null}
+        <StakeholderBalanceCard month={selectedMonth} year={selectedYear} />
+        <UpcomingDuesCard />
+        <InvoiceReconciliationCard />
+        <CategoryGoalsCard month={selectedMonth} year={selectedYear} />
+        <RecurringDebitsCard />
+        <FilteredKpisCard month={selectedMonth} year={selectedYear} />
+        <RiskQueueCard month={selectedMonth} year={selectedYear} />
+        <InsightCard month={selectedMonth} year={selectedYear} />
+        <ProjectTagsCard month={selectedMonth} year={selectedYear} />
+      </DetailsSection>
 
-      {/* QUICK LINKS MOTORES */}
-      <div>
-        <h2 className="text-lg font-semibold text-slate-200 mb-4">Acesso Rápido aos Motores</h2>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          <Link href="/motores/mercado-pago" className="bg-slate-900 hover:bg-slate-800 border border-slate-800 p-4 rounded-xl transition-colors flex flex-col items-center justify-center text-center gap-2 group">
-            <div className="w-10 h-10 rounded-full bg-blue-500/10 text-blue-500 flex items-center justify-center group-hover:scale-110 transition-transform">
-              M1
-            </div>
-            <span className="text-sm font-medium text-slate-300">Mercado Pago</span>
-          </Link>
-          <Link href="/motores/santander" className="bg-slate-900 hover:bg-slate-800 border border-slate-800 p-4 rounded-xl transition-colors flex flex-col items-center justify-center text-center gap-2 group">
-            <div className="w-10 h-10 rounded-full bg-red-500/10 text-red-500 flex items-center justify-center group-hover:scale-110 transition-transform">
-              M2
-            </div>
-            <span className="text-sm font-medium text-slate-300">Santander</span>
-          </Link>
-          <Link href="/motores/nubank-rateio" className="bg-slate-900 hover:bg-slate-800 border border-slate-800 p-4 rounded-xl transition-colors flex flex-col items-center justify-center text-center gap-2 group">
-            <div className="w-10 h-10 rounded-full bg-purple-500/10 text-purple-500 flex items-center justify-center group-hover:scale-110 transition-transform">
-              M3
-            </div>
-            <span className="text-sm font-medium text-slate-300">Nubank Mãe</span>
-          </Link>
-          <Link href="/motores/cartao-tia" className="bg-slate-900 hover:bg-slate-800 border border-slate-800 p-4 rounded-xl transition-colors flex flex-col items-center justify-center text-center gap-2 group">
-            <div className="w-10 h-10 rounded-full bg-yellow-500/10 text-yellow-500 flex items-center justify-center group-hover:scale-110 transition-transform">
-              M4
-            </div>
-            <span className="text-sm font-medium text-slate-300">Cartão Tia</span>
-          </Link>
-        </div>
-      </div>
-
-      {/* HISTÓRICO E AGRUPAMENTOS TEMPORAIS */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-8">
-        
-        {/* Histórico por Mês */}
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-sm overflow-hidden flex flex-col">
-          <h2 className="text-lg font-semibold text-slate-200 mb-4 flex items-center gap-2">
-            <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 text-indigo-400" viewBox="0 0 20 20" fill="currentColor">
-              <path fillRule="evenodd" d="M6 2a1 1 0 00-1 1v1H4a2 2 0 00-2 2v10a2 2 0 002 2h12a2 2 0 002-2V6a2 2 0 00-2-2h-1V3a1 1 0 10-2 0v1H7V3a1 1 0 00-1-1zm0 5a1 1 0 000 2h8a1 1 0 100-2H6z" clipRule="evenodd" />
-            </svg>
-            Histórico por Mês
-          </h2>
-          <div className="h-64 w-full">
-            {data.historyByMonth.length === 0 ? (
-              <p className="text-slate-500 text-sm italic mt-8 text-center">Nenhum dado encontrado para o filtro atual.</p>
+      <DetailsSection title="Gráficos, motores e histórico">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <div className="card-token border border-slate-800 bg-slate-900 p-5">
+            <h2 className="text-sm font-medium text-slate-400">Caixinhas</h2>
+            <p className="mt-2 break-words text-3xl font-bold text-purple-400">{formatBRL(data.openFinanceInvestments || 0)}</p>
+            <p className="mt-2 text-xs text-slate-400">Rendimentos seguros</p>
+          </div>
+          <div className="card-token flex flex-col border border-slate-800 bg-slate-900 p-5">
+            <h2 className="mb-4 text-sm font-medium text-slate-400">Origem dos Gastos</h2>
+            {motorData.length === 0 ? (
+              <p className="mt-8 text-center text-sm text-slate-400">Sem dados de motores</p>
             ) : (
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={data.historyByMonth.slice().reverse()} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                  <XAxis dataKey="label" stroke="#64748b" fontSize={12} tickLine={false} axisLine={false} />
-                  <YAxis stroke="#64748b" fontSize={12} tickLine={false} axisLine={false} tickFormatter={(val) => `R$${val}`} />
-                  <RechartsTooltip 
-                    formatter={(value) => [`R$ ${Number(value || 0).toFixed(2)}`, 'Gasto']}
-                    contentStyle={{ backgroundColor: '#1e293b', borderColor: '#334155', color: '#f8fafc', borderRadius: '8px' }}
-                    cursor={{ fill: '#334155', opacity: 0.4 }}
-                  />
-                  <Bar dataKey="expense" fill="#818cf8" radius={[4, 4, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
+              <div className="h-48 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie data={motorData} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={50} outerRadius={70} stroke="none">
+                      {motorData.map((entry, index) => (
+                        <Cell key={`cell-${index}`} fill={entry.color} />
+                      ))}
+                    </Pie>
+                    <RechartsTooltip
+                      formatter={(value) => formatBRL(Number(value || 0))}
+                      contentStyle={{ backgroundColor: '#1e293b', borderColor: '#334155', color: '#f8fafc', borderRadius: '8px' }}
+                      itemStyle={{ color: '#f8fafc' }}
+                    />
+                  </PieChart>
+                </ResponsiveContainer>
+              </div>
             )}
           </div>
         </div>
 
-        {/* Histórico por Dia (Últimos 30 c/ Dados) */}
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-sm overflow-hidden flex flex-col">
-          <h2 className="text-lg font-semibold text-slate-200 mb-4 flex items-center gap-2">
-            <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 text-emerald-400" viewBox="0 0 20 20" fill="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-            </svg>
-            Gastos por Dia (Top Recentes)
-          </h2>
-          <div className="overflow-y-auto max-h-64 pr-2 custom-scrollbar">
-            {data.historyByDay.length === 0 ? (
-              <p className="text-slate-500 text-sm italic">Nenhum dado encontrado.</p>
-            ) : (
-              <ul className="space-y-3">
-                {data.historyByDay.map((d, idx) => (
-                  <li key={idx} className="flex justify-between items-center bg-slate-800/50 p-3 rounded-lg border border-slate-800">
-                    <span className="text-slate-300 text-sm">{d.dateStr}</span>
-                    <span className="text-red-400 font-bold text-sm">R$ {d.expense.toFixed(2)}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
+        <div>
+          <h2 className="mb-4 text-lg font-semibold text-slate-200">Acesso Rápido aos Motores</h2>
+          <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+            {[
+              { href: "/motores/mercado-pago", code: "M1", label: "Mercado Pago", cls: "bg-blue-500/10 text-blue-400" },
+              { href: "/motores/santander", code: "M2", label: "Santander", cls: "bg-red-500/10 text-red-400" },
+              { href: "/motores/nubank-rateio", code: "M3", label: "Nubank Mãe", cls: "bg-purple-500/10 text-purple-400" },
+              { href: "/motores/cartao-tia", code: "M4", label: "Cartão Tia", cls: "bg-yellow-500/10 text-yellow-400" },
+            ].map((motor) => (
+              <Link key={motor.href} href={motor.href} className="flex min-h-[44px] flex-col items-center justify-center gap-2 rounded-xl border border-slate-800 bg-slate-900 p-4 text-center transition-colors hover:bg-slate-800">
+                <span className={`flex h-10 w-10 items-center justify-center rounded-full ${motor.cls}`}>{motor.code}</span>
+                <span className="text-sm font-medium text-slate-300">{motor.label}</span>
+              </Link>
+            ))}
           </div>
         </div>
-      </div>
+
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+          <div className="card-token flex flex-col overflow-hidden border border-slate-800 bg-slate-900 p-5">
+            <h2 className="mb-4 text-lg font-semibold text-slate-200">Histórico por Mês</h2>
+            <div className="h-64 w-full">
+              {data.historyByMonth.length === 0 ? (
+                <p className="mt-8 text-center text-sm italic text-slate-400">Nenhum dado encontrado para o filtro atual.</p>
+              ) : (
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={data.historyByMonth.slice().reverse()} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                    <XAxis dataKey="label" stroke="#94a3b8" fontSize={12} tickLine={false} axisLine={false} />
+                    <YAxis stroke="#94a3b8" fontSize={12} tickLine={false} axisLine={false} tickFormatter={(val) => `R$${val}`} />
+                    <RechartsTooltip
+                      formatter={(value) => [formatBRL(Number(value || 0)), 'Gasto']}
+                      contentStyle={{ backgroundColor: '#1e293b', borderColor: '#334155', color: '#f8fafc', borderRadius: '8px' }}
+                      cursor={{ fill: '#334155', opacity: 0.4 }}
+                    />
+                    <Bar dataKey="expense" fill="#818cf8" radius={[4, 4, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              )}
+            </div>
+          </div>
+
+          <div className="card-token flex flex-col overflow-hidden border border-slate-800 bg-slate-900 p-5">
+            <h2 className="mb-4 text-lg font-semibold text-slate-200">Gastos por Dia (Top Recentes)</h2>
+            <div className="max-h-64 overflow-y-auto pr-2">
+              {data.historyByDay.length === 0 ? (
+                <p className="text-sm italic text-slate-400">Nenhum dado encontrado.</p>
+              ) : (
+                <ul className="space-y-3">
+                  {data.historyByDay.map((d, idx) => (
+                    <li key={idx} className="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-800/50 p-3">
+                      <span className="text-sm text-slate-300">{d.dateStr}</span>
+                      <span className="text-sm font-bold text-red-400">{formatBRL(d.expense)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
+        </div>
+      </DetailsSection>
+
+      <DetailsSection title="Demonstração (dados de exemplo)">
+        <DemoCard />
+      </DetailsSection>
     </div>
   );
 }

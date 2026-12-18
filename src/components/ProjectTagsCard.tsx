@@ -57,14 +57,14 @@ export function ProjectTagsCard({ month, year }: { month: number; year: number }
                 ) : null}
                 {tag.name}
                 <span className="font-semibold">{formatBRL(tag.totalCents)}</span>
-                <span className="text-xs text-slate-500">
+                <span className="text-xs text-slate-400">
                   {tag.count} {tag.count === 1 ? "item" : "itens"}
                 </span>
               </li>
             ))}
           </ul>
           {data.untaggedCount > 0 ? (
-            <p className="mt-2 text-xs text-slate-500">
+            <p className="mt-2 text-xs text-slate-400">
               Sem tag no mês: {formatBRL(data.untaggedTotalCents)} ({data.untaggedCount}{" "}
               {data.untaggedCount === 1 ? "item" : "itens"})
             </p>

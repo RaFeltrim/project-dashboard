@@ -20,7 +20,7 @@ export function DemoCard() {
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-sm font-semibold text-slate-200">Demo pública (dados fictícios)</h2>
         <button type="button" onClick={() => setOpen((v) => !v)}
-          className="bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-medium px-3 py-1.5 rounded-lg">
+          className="bg-slate-800 hover:bg-slate-700 text-slate-100 text-sm font-medium min-h-[44px] px-4 py-2 rounded-lg">
           {open ? "Ocultar" : "Pré-visualizar"}
         </button>
       </div>

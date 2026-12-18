@@ -54,36 +54,42 @@ export default function LoginPage() {
         </div>
 
         {error && (
-          <div className="mb-6 p-3 bg-red-950/60 border border-red-800 text-red-300 text-xs rounded-lg">
+          <div role="alert" className="mb-6 p-3 bg-red-950/60 border border-red-800 text-red-300 text-sm rounded-lg">
             {error}
           </div>
         )}
 
         <form onSubmit={handleSubmit} className="space-y-5">
           <div>
-            <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">
+            <label htmlFor="login-email" className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">
               E-mail
             </label>
             <input
+              id="login-email"
+              name="email"
+              autoComplete="email"
               type="email"
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="w-full px-4 py-3 bg-slate-800/80 border border-slate-700 rounded-lg text-slate-100 text-sm focus:outline-none focus:border-indigo-500 transition-colors"
+              className="w-full px-4 py-3 bg-slate-800/80 border border-slate-700 rounded-lg text-slate-100 text-sm focus:border-indigo-500 transition-colors"
               placeholder="seu@email.com"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">
+            <label htmlFor="login-senha" className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">
               Senha
             </label>
             <input
+              id="login-senha"
+              name="password"
+              autoComplete="current-password"
               type="password"
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="w-full px-4 py-3 bg-slate-800/80 border border-slate-700 rounded-lg text-slate-100 text-sm focus:outline-none focus:border-indigo-500 transition-colors"
+              className="w-full px-4 py-3 bg-slate-800/80 border border-slate-700 rounded-lg text-slate-100 text-sm focus:border-indigo-500 transition-colors"
               placeholder="••••••••"
             />
           </div>
@@ -91,7 +97,7 @@ export default function LoginPage() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-3 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-medium rounded-lg transition-colors shadow-lg shadow-indigo-600/20 cursor-pointer"
+            className="btn-primary w-full bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-medium rounded-lg transition-colors shadow-lg shadow-indigo-600/20 cursor-pointer"
           >
             {loading ? "Entrando..." : "Entrar no Finance Hub"}
           </button>
@@ -105,7 +111,7 @@ export default function LoginPage() {
             <button
               type="button"
               onClick={() => handleQuickLogin("rafael@financehub.local")}
-              className={`px-3 py-2 text-xs rounded-lg border transition-colors cursor-pointer text-left ${
+              className={`min-h-[44px] px-3 py-2 text-xs rounded-lg border transition-colors cursor-pointer text-left ${
                 email === "rafael@financehub.local"
                   ? "border-indigo-500 bg-indigo-500/10 text-indigo-300"
                   : "border-slate-800 bg-slate-800/50 text-slate-400 hover:border-slate-700"
@@ -117,7 +123,7 @@ export default function LoginPage() {
             <button
               type="button"
               onClick={() => handleQuickLogin("gustavo@gmail.com")}
-              className={`px-3 py-2 text-xs rounded-lg border transition-colors cursor-pointer text-left ${
+              className={`min-h-[44px] px-3 py-2 text-xs rounded-lg border transition-colors cursor-pointer text-left ${
                 email === "gustavo@gmail.com"
                   ? "border-indigo-500 bg-indigo-500/10 text-indigo-300"
                   : "border-slate-800 bg-slate-800/50 text-slate-400 hover:border-slate-700"
