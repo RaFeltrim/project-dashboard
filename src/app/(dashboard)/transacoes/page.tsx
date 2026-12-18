@@ -54,44 +54,60 @@ export default function TransacoesPage() {
 
       {/* Barra de Filtros */}
       <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 shadow-sm flex flex-col md:flex-row gap-4 items-center justify-between">
-        <div className="flex gap-4 w-full md:w-auto">
-          <select 
+        <div className="flex w-full flex-col gap-4 sm:flex-row md:w-auto">
+          <div>
+            <label htmlFor="transacoes-motor" className="mb-1 block text-sm text-slate-300">Motor</label>
+            <select
+            id="transacoes-motor"
             value={motorFilter}
             onChange={(e) => setMotorFilter(e.target.value as MotorType | "ALL")}
-            className="bg-slate-950 border border-slate-800 rounded-md px-3 py-2 text-sm text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            className="min-h-[44px] w-full bg-slate-950 border border-slate-800 rounded-md px-3 py-2 text-base text-slate-200"
           >
             <option value="ALL">Todos os Motores</option>
             <option value="MERCADO_PAGO">Mercado Pago</option>
             <option value="SANTANDER">Santander</option>
             <option value="NUBANK_RATEIO">Nubank Mãe</option>
             <option value="CARTAO_TIA">Cartão Tia (AP)</option>
-          </select>
-          <input 
+            </select>
+          </div>
+          <div className="w-full md:w-auto">
+            <label htmlFor="transacoes-busca" className="mb-1 block text-sm text-slate-300">Buscar</label>
+            <input
+            id="transacoes-busca"
             type="text" 
             placeholder="Buscar por descrição..." 
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full md:w-64 bg-slate-950 border border-slate-800 rounded-md px-3 py-2 text-sm text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
-          />
+            className="min-h-[44px] w-full md:w-64 bg-slate-950 border border-slate-800 rounded-md px-3 py-2 text-base text-slate-200"
+            />
+          </div>
         </div>
       </div>
 
       <div className="bg-slate-900 border border-slate-800 rounded-xl shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm text-slate-300">
+          <table className="w-full min-w-[640px] text-left text-sm text-slate-300">
             <thead className="text-xs uppercase bg-slate-950 text-slate-400 border-b border-slate-800">
               <tr>
-                <th scope="col" className="px-6 py-4 cursor-pointer hover:bg-slate-800/50" onClick={() => handleSort("date")}>
-                  Data {sortBy === "date" && (sortOrder === "asc" ? "↑" : "↓")}
+                <th scope="col" aria-sort={sortBy === "date" ? (sortOrder === "asc" ? "ascending" : "descending") : undefined} className="px-2 py-2">
+                  <button type="button" onClick={() => handleSort("date")} className="flex min-h-[44px] items-center rounded-md px-4 py-2 text-left uppercase hover:bg-slate-800/50">
+                    Data {sortBy === "date" ? (sortOrder === "asc" ? " ↑" : " ↓") : ""}
+                  </button>
                 </th>
-                <th scope="col" className="px-6 py-4 cursor-pointer hover:bg-slate-800/50" onClick={() => handleSort("description")}>
-                  Descrição Original {sortBy === "description" && (sortOrder === "asc" ? "↑" : "↓")}
+                <th scope="col" aria-sort={sortBy === "description" ? (sortOrder === "asc" ? "ascending" : "descending") : undefined} className="px-2 py-2">
+                  <button type="button" onClick={() => handleSort("description")} className="flex min-h-[44px] items-center rounded-md px-4 py-2 text-left uppercase hover:bg-slate-800/50">
+                    Descrição Original {sortBy === "description" ? (sortOrder === "asc" ? " ↑" : " ↓") : ""}
+                  </button>
                 </th>
-                <th scope="col" className="px-6 py-4 cursor-pointer hover:bg-slate-800/50" onClick={() => handleSort("amount")}>
-                  Valor (R$) {sortBy === "amount" && (sortOrder === "asc" ? "↑" : "↓")}
+                <th scope="col" aria-sort={sortBy === "amount" ? (sortOrder === "asc" ? "ascending" : "descending") : undefined} className="px-2 py-2">
+                  <button type="button" onClick={() => handleSort("amount")} className="flex min-h-[44px] items-center rounded-md px-4 py-2 text-left uppercase hover:bg-slate-800/50">
+                    Valor (R$) {sortBy === "amount" ? (sortOrder === "asc" ? " ↑" : " ↓") : ""}
+                  </button>
                 </th>
-                <th scope="col" className="px-6 py-4 cursor-pointer hover:bg-slate-800/50" onClick={() => handleSort("motor")}>
-                  Motor {sortBy === "motor" && (sortOrder === "asc" ? "↑" : "↓")}
+                <th scope="col" aria-sort={sortBy === "motor" ? (sortOrder === "asc" ? "ascending" : "descending") : undefined} className="px-2 py-2">
+                  <button type="button" onClick={() => handleSort("motor")} className="flex min-h-[44px] items-center rounded-md px-4 py-2 text-left uppercase hover:bg-slate-800/50">
+                    Motor {sortBy === "motor" ? (sortOrder === "asc" ? " ↑" : " ↓") : ""}
+                  </button>
                 </th>
                 <th scope="col" className="px-6 py-4">Ações</th>
               </tr>
@@ -99,7 +115,7 @@ export default function TransacoesPage() {
             <tbody>
               {isLoading ? (
                 <tr>
-                  <td colSpan={5} className="px-6 py-8 text-center text-slate-500">
+                  <td colSpan={5} className="px-6 py-8 text-center text-slate-400">
                     Carregando transações...
                   </td>
                 </tr>
@@ -125,7 +141,7 @@ export default function TransacoesPage() {
                     <td className="px-6 py-4">
                       <button
                         onClick={() => deleteTransaction.mutate({ id: tx.id })}
-                        className="text-red-400 hover:text-red-300 font-medium transition-colors"
+                        className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md px-3 font-medium text-red-400 transition-colors hover:text-red-300"
                       >
                         Excluir
                       </button>
@@ -134,7 +150,7 @@ export default function TransacoesPage() {
                 ))
               ) : (
                 <tr>
-                  <td colSpan={5} className="px-6 py-8 text-center text-slate-500">
+                  <td colSpan={5} className="px-6 py-8 text-center text-slate-400">
                     Nenhuma transação encontrada.
                   </td>
                 </tr>
