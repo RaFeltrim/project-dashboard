@@ -25,10 +25,7 @@ export const authOptions: NextAuthOptions = {
 
         // Rate limit de falhas por e-mail+IP: sem isso, brute force
         // ilimitado queimando bcrypt a cada tentativa.
-        const forwardedFor = req?.headers?.["x-forwarded-for"];
-        const ip = (Array.isArray(forwardedFor) ? forwardedFor[0] : forwardedFor)
-          ?.split(",")[0]
-          ?.trim();
+        const ip = req?.headers?.["x-forwarded-for"]?.split(",")[0]?.trim();
         const rateKey = `login:${credentials.email.toLowerCase()}:${ip ?? "sem-ip"}`;
         if (!peekRateLimit(rateKey, LOGIN_RATE_LIMIT).allowed) {
           return null;

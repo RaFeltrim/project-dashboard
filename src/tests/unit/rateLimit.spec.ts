@@ -75,7 +75,7 @@ describe("withTimeout", () => {
   });
 
   it("rejeita com TimeoutError quando estoura", async () => {
-    const never = new Promise<number>(() => {});
-    await expect(withTimeout(never, 5, "Gemini")).rejects.toBeInstanceOf(TimeoutError);
+    const slow = new Promise<number>((resolve) => setTimeout(() => resolve(1), 100));
+    await expect(withTimeout(slow, 5, "Gemini")).rejects.toBeInstanceOf(TimeoutError);
   });
 });
