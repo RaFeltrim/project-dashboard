@@ -24,7 +24,7 @@ describe("shell mobile-first acessivel", () => {
     render(
       React.createElement(
         DashboardShell,
-        { userLabel: "Usuário", hasSession: true, children: null },
+        { userLabel: "Usuário", hasSession: true } as React.ComponentProps<typeof DashboardShell>,
         React.createElement("p", null, "Conteúdo"),
       ),
     );
