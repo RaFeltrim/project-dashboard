@@ -6,6 +6,7 @@ import { checkImportDuplicate, registerImportBatch } from "../../../../server/im
 import { callGeminiJSON } from "../../../../lib/integrations/gemini";
 import { NUBANK_RATEIO_SYSTEM_PROMPT, buildNubankPrompt, NUBANK_SCHEMA } from "../../../../lib/ai/nubank-prompt";
 import { SANTANDER_SYSTEM_PROMPT, buildSantanderPrompt, SANTANDER_SCHEMA } from "../../../../lib/ai/santander-prompt";
+import { isAuthorizedCronRequest } from "../../../../lib/cronAuth";
 
 const prisma = new PrismaClient();
 
@@ -13,6 +14,11 @@ const prisma = new PrismaClient();
 export const maxDuration = 60; 
 
 export async function GET(req: NextRequest) {
+  // Antes não havia checagem: qualquer um podia disparar o processamento
+  // de faturas via Gmail. Fail-closed sem CRON_SECRET (ver lib/cronAuth).
+  if (!isAuthorizedCronRequest(req)) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
   try {
     const gmailService = new GmailService();
 

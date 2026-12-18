@@ -6,6 +6,7 @@ import { checkImportDuplicate, duplicateImportMessage, registerImportBatch } fro
 import { diffImportItems } from "../../lib/ledger/importBatch";
 import { decimalToCents } from "../../lib/ledger/cumulativeBalance";
 import { evaluateReconciliation } from "../../lib/ledger/reconciliation";
+import { mapStakeholderToSection } from "../../lib/ledger/dashboard";
 import { parseCSV } from "../../lib/parsers/csvParser";
 import { extractTextFromPDF } from "../../lib/parsers/pdfParser";
 import { callGeminiJSON } from "../../lib/integrations/gemini";
@@ -192,14 +193,7 @@ export const invoiceRouter = createTRPCRouter({
             dateObj = new Date(Date.UTC(input.targetYear, input.targetMonth, 1, 12, 0, 0));
           }
 
-          // Mapear Stakeholder (categoryName) para ExpenseSection
-          const STAKEHOLDER_TO_SECTION: Record<string, ExpenseSection> = {
-            AP: ExpenseSection.CASA,
-            TERCEIROS: ExpenseSection.TERCEIROS,
-            MAE: ExpenseSection.MAE,
-            SUB_PESSOAL: ExpenseSection.PESSOAL,
-          };
-          const sectionVal = STAKEHOLDER_TO_SECTION[t.categoryName ?? ""] ?? ExpenseSection.PESSOAL;
+          const sectionVal = mapStakeholderToSection(t.categoryName) as ExpenseSection;
 
           // Create transaction
           const createdTx = await tx.transaction.create({

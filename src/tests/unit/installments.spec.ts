@@ -1,95 +1,122 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from "vitest";
+import {
+  buildInstallmentTransactions,
+  buildTransactionListQuery,
+} from "../../lib/ledger/installments";
 
 // ===================================================
 // FH-005 — Motor 4: Parcelamento — Geração de Datas
-// Rafael-QA | Sprint 1 | BDD: Gherkin confirmado
+// Testa src/lib/ledger/installments.ts (usado por
+// transactionRouter.createInstallments). Antes este
+// arquivo reimplementava a lógica inline (tautológico).
 // ===================================================
 
-describe('[FH-005] createInstallments — Geração de Datas das Parcelas', () => {
-  function generateInstallmentDates(
-    startMonth: number,
-    startYear: number,
-    installments: number,
-    dayOfMonth: number
-  ): Date[] {
-    return Array.from({ length: installments }, (_, i) =>
-      new Date(Date.UTC(startYear, startMonth + i, dayOfMonth, 12, 0, 0))
+const base = {
+  description: "Geladeira",
+  amount: 200,
+  installments: 3,
+  startMonth: 8, // Setembro (0-based)
+  startYear: 2026,
+  dayOfMonth: 10,
+  motor: "CARTAO_TIA",
+};
+
+describe("[FH-005] buildInstallmentTransactions", () => {
+  it("gera 3 parcelas em meses consecutivos com descrição i/n", () => {
+    const txs = buildInstallmentTransactions(base, "user-1");
+    expect(txs.map((t) => t.occurredAt.getUTCMonth())).toEqual([8, 9, 10]);
+    expect(txs.map((t) => t.rawDescription)).toEqual([
+      "Geladeira 1/3",
+      "Geladeira 2/3",
+      "Geladeira 3/3",
+    ]);
+    expect(txs.every((t) => t.normalizedDescription === "Geladeira")).toBe(true);
+  });
+
+  it("mantém o dia do mês em todas as parcelas", () => {
+    const txs = buildInstallmentTransactions(
+      { ...base, installments: 5, dayOfMonth: 15 },
+      "user-1",
     );
-  }
-
-  it('deve gerar 3 parcelas com meses corretos', () => {
-    const dates = generateInstallmentDates(8, 2026, 3, 10); // Set/2026, 3x, dia 10
-
-    expect(dates[0].getUTCMonth()).toBe(8);   // Setembro
-    expect(dates[1].getUTCMonth()).toBe(9);   // Outubro
-    expect(dates[2].getUTCMonth()).toBe(10);  // Novembro
+    expect(txs.every((t) => t.occurredAt.getUTCDate() === 15)).toBe(true);
   });
 
-  it('deve manter o dia do mês igual em todas as parcelas', () => {
-    const dates = generateInstallmentDates(8, 2026, 5, 15); // dia 15
-
-    expect(dates.every(d => d.getUTCDate() === 15)).toBe(true);
+  it("incrementa o ano ao ultrapassar Dezembro", () => {
+    const txs = buildInstallmentTransactions({ ...base, startMonth: 11 }, "user-1");
+    expect(txs.map((t) => [t.occurredAt.getUTCFullYear(), t.occurredAt.getUTCMonth()])).toEqual([
+      [2026, 11],
+      [2027, 0],
+      [2027, 1],
+    ]);
   });
 
-  it('deve incrementar o ano ao ultrapassar Dezembro (virada de ano)', () => {
-    const dates = generateInstallmentDates(11, 2026, 3, 5); // Dez/2026, 3x
-
-    expect(dates[0].getUTCMonth()).toBe(11); // Dezembro 2026
-    expect(dates[0].getUTCFullYear()).toBe(2026);
-    expect(dates[1].getUTCMonth()).toBe(0);  // Janeiro 2027
-    expect(dates[1].getUTCFullYear()).toBe(2027);
-    expect(dates[2].getUTCMonth()).toBe(1);  // Fevereiro 2027
-    expect(dates[2].getUTCFullYear()).toBe(2027);
+  it("amount sempre negativo (despesa), mesmo se vier positivo ou negativo", () => {
+    expect(buildInstallmentTransactions(base, "u")[0].amount).toBe(-200);
+    expect(buildInstallmentTransactions({ ...base, amount: -200 }, "u")[0].amount).toBe(-200);
   });
 
-  it('deve gerar amounts negativos (despesa)', () => {
-    const amount = 200;
-    const negativeAmount = -Math.abs(amount);
-    expect(negativeAmount).toBe(-200);
-    expect(negativeAmount).toBeLessThan(0);
-  });
-
-  it('deve gerar 1 parcela para compra à vista', () => {
-    const dates = generateInstallmentDates(8, 2026, 1, 10);
-    expect(dates.length).toBe(1);
+  it("1 parcela para compra à vista; seção CASA, status POSTED, dono correto", () => {
+    const txs = buildInstallmentTransactions({ ...base, installments: 1 }, "user-9");
+    expect(txs).toHaveLength(1);
+    expect(txs[0]).toMatchObject({
+      userId: "user-9",
+      motor: "CARTAO_TIA",
+      section: "CASA",
+      status: "POSTED",
+      rawDescription: "Geladeira 1/1",
+    });
   });
 });
 
 // ===================================================
-// FH-004 — Filtros de Transações (lógica pura)
+// FH-004 — Filtros de Transações
+// Testa buildTransactionListQuery (transactionRouter.getAll).
 // ===================================================
-describe('[FH-004] Filtros de Transações', () => {
-  const mockTxs = [
-    { rawDescription: 'AMAZON BR', motor: 'SANTANDER', amount: -56.04 },
-    { rawDescription: 'DL*GOOGLE GOOGLE', motor: 'SANTANDER', amount: -23.99 },
-    { rawDescription: 'AP: Aluguel', motor: 'CARTAO_TIA', amount: -1178.95 },
-    { rawDescription: 'Jim.Com* Notebook', motor: 'NUBANK_RATEIO', amount: -120.00 },
-  ];
-
-  it('deve filtrar por motor SANTANDER', () => {
-    const filtered = mockTxs.filter(t => t.motor === 'SANTANDER');
-    expect(filtered.length).toBe(2);
-  });
-
-  it('deve filtrar por motor CARTAO_TIA', () => {
-    const filtered = mockTxs.filter(t => t.motor === 'CARTAO_TIA');
-    expect(filtered.length).toBe(1);
-    expect(filtered[0].rawDescription).toBe('AP: Aluguel');
-  });
-
-  it('deve buscar por descrição (case-insensitive simulado)', () => {
-    const search = 'amazon';
-    const filtered = mockTxs.filter(t => 
-      t.rawDescription.toLowerCase().includes(search.toLowerCase())
+describe("[FH-004] buildTransactionListQuery", () => {
+  it("escopo base: transações do usuário + CASA compartilhada", () => {
+    const { where } = buildTransactionListQuery(
+      { sortBy: "date", sortOrder: "desc" },
+      "user-1",
     );
-    expect(filtered.length).toBe(1);
-    expect(filtered[0].rawDescription).toBe('AMAZON BR');
+    expect(where.OR).toEqual([{ userId: "user-1" }, { section: "CASA" }]);
+    expect(where.motor).toBeUndefined();
+    expect(where.rawDescription).toBeUndefined();
   });
 
-  it('deve ordenar por amount do maior para o menor', () => {
-    const sorted = [...mockTxs].sort((a, b) => b.amount - a.amount);
-    // amounts: -23.99, -56.04, -120.00, -1178.95 (desc order)
-    expect(sorted[0].rawDescription).toBe('DL*GOOGLE GOOGLE'); // -23.99 (maior)
-    expect(sorted[sorted.length - 1].rawDescription).toBe('AP: Aluguel'); // -1178.95 (menor)
+  it("filtra por motor quando informado", () => {
+    const { where } = buildTransactionListQuery(
+      { motor: "SANTANDER", sortBy: "date", sortOrder: "desc" },
+      "user-1",
+    );
+    expect(where.motor).toBe("SANTANDER");
+  });
+
+  it("busca por descrição é case-insensitive; busca vazia não filtra", () => {
+    const { where } = buildTransactionListQuery(
+      { search: "amazon", sortBy: "date", sortOrder: "desc" },
+      "user-1",
+    );
+    expect(where.rawDescription).toEqual({ contains: "amazon", mode: "insensitive" });
+
+    const empty = buildTransactionListQuery(
+      { search: "   ", sortBy: "date", sortOrder: "desc" },
+      "user-1",
+    );
+    expect(empty.where.rawDescription).toBeUndefined();
+  });
+
+  it("ordenação por amount/data/descrição/motor", () => {
+    expect(
+      buildTransactionListQuery({ sortBy: "amount", sortOrder: "desc" }, "u").orderBy,
+    ).toEqual({ amount: "desc" });
+    expect(
+      buildTransactionListQuery({ sortBy: "date", sortOrder: "asc" }, "u").orderBy,
+    ).toEqual({ occurredAt: "asc" });
+    expect(
+      buildTransactionListQuery({ sortBy: "description", sortOrder: "asc" }, "u").orderBy,
+    ).toEqual({ rawDescription: "asc" });
+    expect(
+      buildTransactionListQuery({ sortBy: "motor", sortOrder: "desc" }, "u").orderBy,
+    ).toEqual({ motor: "desc" });
   });
 });
