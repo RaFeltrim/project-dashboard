@@ -124,6 +124,14 @@ export default function CaixinhasPage() {
 
       {vaultsQuery.isLoading ? (
         <div className="text-emerald-400 animate-pulse text-center py-10">Carregando Caixinhas...</div>
+      ) : vaultsQuery.isError ? (
+        <div className="bg-slate-900 border border-red-500/30 rounded-xl p-8 text-center space-y-4">
+          <p className="text-red-400 font-medium">Não foi possível carregar as caixinhas.</p>
+          <p className="text-slate-400 text-sm">{vaultsQuery.error.message}</p>
+          <button onClick={() => vaultsQuery.refetch()} className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-md font-medium">
+            Tentar de novo
+          </button>
+        </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {vaultsQuery.data?.map(vault => {

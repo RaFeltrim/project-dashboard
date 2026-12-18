@@ -32,7 +32,7 @@ export default function Home() {
   const [selectedYear, setSelectedYear] = useState<number>(new Date().getFullYear());
   const [statusFilter, setStatusFilter] = useState<'PAGAR' | 'PAGOS' | 'AMBOS'>('AMBOS');
 
-  const { data, isLoading } = trpc.dashboard.getConsolidatedData.useQuery(
+  const { data, isLoading, isError, error, refetch } = trpc.dashboard.getConsolidatedData.useQuery(
     { timeRange, statusFilter, selectedMonth, selectedYear }, { enabled: !!session?.user }
   );
 
@@ -80,6 +80,18 @@ export default function Home() {
     setSelectedYear(now.getFullYear());
     setTimeRange('CUSTOM_MONTH');
   };
+
+  if (isError) {
+    return (
+      <div className="bg-slate-900 border border-red-500/30 rounded-xl p-8 text-center space-y-4">
+        <p className="text-red-400 font-medium">Não foi possível carregar o dashboard.</p>
+        <p className="text-slate-400 text-sm">{error.message}</p>
+        <button onClick={() => refetch()} className="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-md font-medium">
+          Tentar de novo
+        </button>
+      </div>
+    );
+  }
 
   if (isLoading || !data) {
     return <DashboardSkeleton />;

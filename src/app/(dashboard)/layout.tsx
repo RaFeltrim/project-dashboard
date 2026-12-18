@@ -54,7 +54,7 @@ export default async function DashboardLayout({
             Categorias
           </Link>
           <Link href="/fontes" className="block px-3 py-2 rounded-md hover:bg-slate-800 transition-colors text-sm text-slate-300">
-            Contas
+            Fontes (Contas)
           </Link>
         </nav>
 
