@@ -6,6 +6,7 @@ import { checkImportDuplicate, duplicateImportMessage, registerImportBatch } fro
 import { diffImportItems } from "../../lib/ledger/importBatch";
 import { decimalToCents } from "../../lib/ledger/cumulativeBalance";
 import { evaluateReconciliation } from "../../lib/ledger/reconciliation";
+import { mapStakeholderToSection } from "../../lib/ledger/dashboard";
 import { parseCSV } from "../../lib/parsers/csvParser";
 import { extractTextFromPDF } from "../../lib/parsers/pdfParser";
 import { callGeminiJSON } from "../../lib/integrations/gemini";
@@ -164,6 +165,28 @@ export const invoiceRouter = createTRPCRouter({
         });
       }
 
+      // Ownership das caixinhas: vaultId vem do cliente; sem esta checagem,
+      // dava para abater (e vincular transação) na caixinha de outro usuário.
+      const requestedVaultIds = [
+        ...new Set(
+          input.transactions
+            .map((t) => t.vaultId)
+            .filter((id): id is string => Boolean(id)),
+        ),
+      ];
+      if (requestedVaultIds.length > 0) {
+        const ownedVaults = await ctx.prisma.vault.findMany({
+          where: { id: { in: requestedVaultIds }, userId: ctx.session.user.id },
+          select: { id: true },
+        });
+        if (ownedVaults.length !== requestedVaultIds.length) {
+          throw new TRPCError({
+            code: "FORBIDDEN",
+            message: "Acesso negado: caixinha não pertence ao usuário.",
+          });
+        }
+      }
+
       // Use a Prisma transaction to ensure Vault deductions are ACID
       return ctx.prisma.$transaction(async (tx) => {
         const createdTxs = [];
@@ -192,14 +215,7 @@ export const invoiceRouter = createTRPCRouter({
             dateObj = new Date(Date.UTC(input.targetYear, input.targetMonth, 1, 12, 0, 0));
           }
 
-          // Mapear Stakeholder (categoryName) para ExpenseSection
-          const STAKEHOLDER_TO_SECTION: Record<string, ExpenseSection> = {
-            AP: ExpenseSection.CASA,
-            TERCEIROS: ExpenseSection.TERCEIROS,
-            MAE: ExpenseSection.MAE,
-            SUB_PESSOAL: ExpenseSection.PESSOAL,
-          };
-          const sectionVal = STAKEHOLDER_TO_SECTION[t.categoryName ?? ""] ?? ExpenseSection.PESSOAL;
+          const sectionVal = mapStakeholderToSection(t.categoryName) as ExpenseSection;
 
           // Create transaction
           const createdTx = await tx.transaction.create({
@@ -221,10 +237,18 @@ export const invoiceRouter = createTRPCRouter({
           // Se for Santander, amount é negativo, então SOMAMOS o amount negativo no saldo (diminui).
           if (t.vaultId) {
             const amountToDeduct = t.amount < 0 ? Math.abs(t.amount) : t.amount;
-            await tx.vault.update({
-              where: { id: t.vaultId },
+            // Defesa em profundidade: decremento escopado ao dono;
+            // count 0 aborta a transação inteira (rollback).
+            const deducted = await tx.vault.updateMany({
+              where: { id: t.vaultId, userId: ctx.session.user.id },
               data: { balance: { decrement: amountToDeduct } }
             });
+            if (deducted.count !== 1) {
+              throw new TRPCError({
+                code: "FORBIDDEN",
+                message: "Acesso negado: caixinha não pertence ao usuário.",
+              });
+            }
           }
         }
 
