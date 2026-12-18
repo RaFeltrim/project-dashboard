@@ -56,6 +56,9 @@ export default async function DashboardLayout({
           <Link href="/fontes" className="block px-3 py-2 rounded-md hover:bg-slate-800 transition-colors text-sm text-slate-300">
             Fontes (Contas)
           </Link>
+          <Link href="/agente-ia" className="block px-3 py-2 rounded-md hover:bg-slate-800 transition-colors text-sm text-blue-400 border-l-2 border-transparent hover:border-blue-400">
+            Agente IA
+          </Link>
         </nav>
 
         <div className="pt-4 border-t border-slate-800">
