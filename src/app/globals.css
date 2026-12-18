@@ -1,8 +1,21 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #020617;
+  --foreground: #f1f5f9;
+  /* Tokens de forma do PPChat (frontend/src/App.css, ChatInput.css,
+     ChatMessage.css, ContextModal.css): raios, respiro, sombra e transicao.
+     A PALETA NAO vem do PPChat: as cores continuam as atuais do Finance Hub
+     (slate + indigo/azul). */
+  --radius-card: 12px;
+  --radius-control: 8px;
+  --radius-pill: 24px;
+  --shadow-card: 0 2px 10px rgba(0, 0, 0, 0.1);
+  --transition-control: border-color 0.2s, background-color 0.2s, color 0.2s;
+  /* Texto secundario AA: slate-400 sobre slate-900 = 6.96:1 (slate-500 era 3.75:1). */
+  --text-muted: #94a3b8;
+  /* Foco visivel na cor atual do Finance Hub: indigo-400 sobre slate-900 = 5.98:1. */
+  --focus-ring: #818cf8;
 }
 
 @theme inline {
@@ -12,15 +25,60 @@
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
 body {
   background: var(--background);
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
+}
+
+/* Foco visivel em tudo que e interativo (antes: nenhum focus-visible). */
+:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* Alvo de toque minimo de 44px (antes: 24-28px em varios botoes/inputs). */
+button,
+[role="button"],
+select,
+textarea,
+input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="file"]):not([type="hidden"]) {
+  min-height: 44px;
+}
+button {
+  min-width: 44px;
+  transition: var(--transition-control);
+}
+
+/* Botao primario no formato do PPChat (pill, padding generoso), cor atual. */
+.btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  padding: 0.75rem 1.25rem;
+  border-radius: var(--radius-pill);
+  font-weight: 600;
+  transition: var(--transition-control);
+}
+
+/* Input pill no formato do ChatInput do PPChat, cores atuais. */
+.input-pill {
+  border-radius: var(--radius-pill);
+  padding: 0.75rem 1rem;
+  font-size: 1rem;
+  transition: var(--transition-control);
+}
+
+.card-token {
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }
