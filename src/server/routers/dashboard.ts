@@ -1,6 +1,13 @@
 import { z } from "zod";
 import { createTRPCRouter, protectedProcedure } from "../trpc";
 import { Prisma } from "@prisma/client";
+import {
+  DASHBOARD_MAX_TRANSACTIONS,
+  DASHBOARD_MAX_PENDING_INVOICES,
+  DASHBOARD_MAX_UPCOMING_CHARGES,
+  DASHBOARD_HISTORY_MAX_MONTHS,
+  DASHBOARD_HISTORY_MAX_YEARS,
+} from "../../lib/limits";
 import { computeDashboardTotals, effectiveAmount } from "../../lib/ledger/dashboard";
 
 export const dashboardRouter = createTRPCRouter({
@@ -46,15 +53,24 @@ export const dashboardRouter = createTRPCRouter({
       if (dateFilter) occurredAtFilter = { ...occurredAtFilter, ...dateFilter };
       if (statusFilter) occurredAtFilter = { ...occurredAtFilter, ...statusFilter };
       
-      const transactions = await ctx.prisma.transaction.findMany({
+      // Teto + select mínimo: ALL_TIME não pode carregar o histórico
+      // inteiro (nem colunas que a agregação não usa) para a memória.
+      // take = teto+1 só para detectar truncamento e avisar no retorno.
+      const transactionRows = await ctx.prisma.transaction.findMany({
         where: {
           // Isolamento de tenant: agregar só o próprio usuário.
           // O OR por section "CASA" somava dados de outros usuários.
           userId: myId,
           ...(Object.keys(occurredAtFilter).length > 0 ? { occurredAt: occurredAtFilter } : {})
         },
-        orderBy: { occurredAt: 'desc' }
+        orderBy: { occurredAt: 'desc' },
+        take: DASHBOARD_MAX_TRANSACTIONS + 1,
+        select: { amount: true, section: true, motor: true, occurredAt: true },
       });
+      const transactionsTruncated = transactionRows.length > DASHBOARD_MAX_TRANSACTIONS;
+      const transactions = transactionsTruncated
+        ? transactionRows.slice(0, DASHBOARD_MAX_TRANSACTIONS)
+        : transactionRows;
 
       const { totalExpense, totalIncome, statsByMotor } = computeDashboardTotals(transactions);
 
@@ -68,14 +84,20 @@ export const dashboardRouter = createTRPCRouter({
           active: true,
           nextChargeAt: { lte: next5Days },
         },
+        orderBy: { nextChargeAt: 'asc' },
+        take: DASHBOARD_MAX_UPCOMING_CHARGES,
       });
 
       // 3. Faturas pendentes de rateio
+      // Sem rawContent/parsedData: a Home só mostra motor + link.
       const pendingInvoices = await ctx.prisma.invoice.findMany({
         where: {
           userId: myId,
           status: "PARSED",
         },
+        orderBy: { createdAt: 'desc' },
+        take: DASHBOARD_MAX_PENDING_INVOICES,
+        select: { id: true, motor: true, fileName: true, createdAt: true },
       });
 
       // 4. Gasto diário recomendado (simplificado: Saldo / Dias restantes)
@@ -126,7 +148,13 @@ export const dashboardRouter = createTRPCRouter({
       // 7. Saldo Bancário Oficial (Open Finance via Pluggy)
       const pluggyItems = await ctx.prisma.pluggyItem.findMany({
         where: { userId: myId },
-        include: { accounts: true, investments: true }
+        select: {
+          id: true,
+          name: true,
+          status: true,
+          accounts: { select: { balance: true } },
+          investments: { select: { balance: true } },
+        },
       });
       
       let openFinanceBalance = 0;
@@ -144,8 +172,8 @@ export const dashboardRouter = createTRPCRouter({
       
       // Arrays ordenados para o frontend
       const historyByDay = Object.values(groupedByDay).sort((a, b) => b.dateObj.getTime() - a.dateObj.getTime()).slice(0, 30); // Ultimos 30 dias com dados
-      const historyByMonth = Object.keys(groupedByMonth).sort().reverse().map(k => groupedByMonth[k]);
-      const historyByYear = Object.keys(groupedByYear).sort().reverse().map(k => groupedByYear[k]);
+      const historyByMonth = Object.keys(groupedByMonth).sort().reverse().slice(0, DASHBOARD_HISTORY_MAX_MONTHS).map(k => groupedByMonth[k]);
+      const historyByYear = Object.keys(groupedByYear).sort().reverse().slice(0, DASHBOARD_HISTORY_MAX_YEARS).map(k => groupedByYear[k]);
 
       const requiresReauth = pluggyItems.some(item => item.status === 'WAITING_USER_INPUT' || item.status === 'LOGIN_ERROR');
 
@@ -163,7 +191,10 @@ export const dashboardRouter = createTRPCRouter({
         openFinanceBalance,
         openFinanceInvestments,
         pluggyItems,
-        requiresReauth
+        requiresReauth,
+        // true = agregados calculados sobre as transações mais recentes
+        // até o teto; a UI pode avisar em vez de mostrar total parcial calado.
+        transactionsTruncated
       };
     }),
 });

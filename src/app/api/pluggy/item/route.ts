@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { PrismaClient } from "@prisma/client";
+import { getItem } from "../../../../lib/integrations/pluggy";
 import { getServerSession } from "next-auth";
 import { authOptions } from "../../../../server/auth";
 import { getPluggyClient } from "../../../../lib/integrations/pluggy";
@@ -31,7 +32,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Obter detalhes do item no Pluggy
-    const item = await getPluggyClient().fetchItem(itemId);
+    const item = await getItem(itemId);
 
     // Salvar no banco
     const dbItem = await prisma.pluggyItem.upsert({

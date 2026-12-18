@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { PrismaClient } from "@prisma/client";
+import { getItem } from "../../../../lib/integrations/pluggy";
+import { CRON_MAX_PLUGGY_ITEMS, CRON_TIME_BUDGET_MS } from "../../../../lib/limits";
 import { getPluggyClient, getAccounts, getTransactions, getInvestments } from "../../../../lib/integrations/pluggy";
 import { isAuthorizedCronRequest } from "../../../../lib/cronAuth";
 
@@ -14,14 +16,21 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    // Pegar todos os Itens do Pluggy conectados no banco
-    const pluggyItems = await prisma.pluggyItem.findMany();
+    // Teto por execução + orçamento de tempo (maxDuration 60s):
+    // o que não couber fica para a próxima rodada do cron.
+    const pluggyItems = await prisma.pluggyItem.findMany({
+      orderBy: { createdAt: "asc" },
+      take: CRON_MAX_PLUGGY_ITEMS,
+    });
     const syncLogs: string[] = [];
+    const deadline = Date.now() + CRON_TIME_BUDGET_MS;
+    let partial = false;
 
     for (const dbItem of pluggyItems) {
+      if (Date.now() >= deadline) { partial = true; break; }
       try {
         // Verificar status no Pluggy
-        const pluggyItemData = await getPluggyClient().fetchItem(dbItem.pluggyItemId);
+        const pluggyItemData = await getItem(dbItem.pluggyItemId);
         
         if (pluggyItemData.status !== "UPDATED") {
           await prisma.pluggyItem.update({
@@ -91,7 +100,7 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    return NextResponse.json({ success: true, logs: syncLogs });
+    return NextResponse.json({ success: true, partial, logs: syncLogs });
 
   } catch (error) {
     console.error("[cron/sync-open-finance] Error:", error);
