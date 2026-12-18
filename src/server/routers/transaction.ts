@@ -55,8 +55,8 @@ export const transactionRouter = createTRPCRouter({
       const tx = await ctx.prisma.transaction.findUnique({ where: { id: input.id } });
       const myId = ctx.session.user.id;
       
-      // Permitir deletar se for o dono OU se for da CASA (pois é compartilhado)
-      if (!tx || (tx.userId !== myId && tx.section !== "CASA")) {
+      // Só o dono apaga — CASA de outro usuário não é apagável (IDOR).
+      if (!tx || tx.userId !== myId) {
         throw new Error("Acesso negado: transação não encontrada ou não pertence ao usuário.");
       }
       return ctx.prisma.transaction.delete({

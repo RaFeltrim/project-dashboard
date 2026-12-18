@@ -52,9 +52,9 @@ export default function MercadoPagoPage() {
         await fetch("/api/pluggy/item", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
+          // userId não vai no body: o servidor usa a sessão (anti-IDOR).
           body: JSON.stringify({
-            itemId: itemData.item.id,
-            userId: session.user.id
+            itemId: itemData.item.id
           })
         });
         setStatusMsg("Conta salva! O robô de 24h já começará a processar seus saldos.");

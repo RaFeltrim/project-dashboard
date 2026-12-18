@@ -78,7 +78,7 @@ describe("[FH-004] buildTransactionListQuery", () => {
       { sortBy: "date", sortOrder: "desc" },
       "user-1",
     );
-    expect(where.OR).toEqual([{ userId: "user-1" }, { section: "CASA" }]);
+    expect(where.userId).toBe("user-1");
     expect(where.motor).toBeUndefined();
     expect(where.rawDescription).toBeUndefined();
   });

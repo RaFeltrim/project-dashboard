@@ -60,7 +60,7 @@ export interface TransactionListInput {
 
 export interface TransactionListQuery {
   where: {
-    OR: Array<{ userId: string } | { section: "CASA" }>;
+    userId: string;
     motor?: string;
     rawDescription?: { contains: string; mode: "insensitive" };
   };
@@ -83,7 +83,7 @@ export function buildTransactionListQuery(
   else if (input.sortBy === "motor") orderBy = { motor: input.sortOrder };
 
   const where: TransactionListQuery["where"] = {
-    OR: [{ userId }, { section: "CASA" }],
+    userId,
   };
   if (input.motor) {
     where.motor = input.motor;

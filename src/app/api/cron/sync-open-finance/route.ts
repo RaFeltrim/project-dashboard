@@ -10,7 +10,7 @@ export const maxDuration = 60;
 
 export async function GET(req: NextRequest) {
   try {
-    if (!isAuthorizedCronRequest(req)) {
+    if (!isAuthorizedCronRequest(req.headers.get("authorization"))) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 

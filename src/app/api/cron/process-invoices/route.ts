@@ -14,9 +14,8 @@ const prisma = new PrismaClient();
 export const maxDuration = 60; 
 
 export async function GET(req: NextRequest) {
-  // Antes não havia checagem: qualquer um podia disparar o processamento
-  // de faturas via Gmail. Fail-closed sem CRON_SECRET (ver lib/cronAuth).
-  if (!isAuthorizedCronRequest(req)) {
+  // Fail-closed: sem CRON_SECRET válido, não dispara Gmail/Gemini/faturas.
+  if (!isAuthorizedCronRequest(req.headers.get("authorization"))) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   try {

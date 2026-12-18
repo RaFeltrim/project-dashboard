@@ -1,17 +1,20 @@
-/**
- * Autenticação dos endpoints de cron (/api/cron/*).
- *
- * A Vercel envia `Authorization: Bearer $CRON_SECRET` nas chamadas de
- * cron quando a env CRON_SECRET está definida no projeto.
- *
- * Fail-closed: sem CRON_SECRET definido, ninguém entra — antes, a
- * comparação com o template `Bearer ${undefined}` aceitaria o header
- * literal "Bearer undefined".
- */
-export function isAuthorizedCronRequest(req: {
-  headers: { get(name: string): string | null };
-}): boolean {
-  const secret = process.env.CRON_SECRET;
+import { timingSafeEqual } from "crypto";
+
+type CronRequestLike = { headers: { get(name: string): string | null } };
+
+/** Autorizacao /api/cron/* fail-closed: aceita header ou Request. */
+export function isAuthorizedCronRequest(
+  input: string | null | undefined | CronRequestLike,
+  secret: string | undefined = process.env.CRON_SECRET,
+): boolean {
   if (!secret) return false;
-  return req.headers.get("authorization") === `Bearer ${secret}`;
+  const header =
+    typeof input === "string" || input == null
+      ? input
+      : input.headers.get("authorization");
+  if (!header) return false;
+  const expected = Buffer.from("Bearer " + secret);
+  const received = Buffer.from(header);
+  if (expected.length !== received.length) return false;
+  return timingSafeEqual(expected, received);
 }
