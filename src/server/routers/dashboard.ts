@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { createTRPCRouter, protectedProcedure } from "../trpc";
 import { Prisma } from "@prisma/client";
+import { computeDashboardTotals, effectiveAmount } from "../../lib/ledger/dashboard";
 
 export const dashboardRouter = createTRPCRouter({
   getConsolidatedData: protectedProcedure
@@ -55,18 +56,7 @@ export const dashboardRouter = createTRPCRouter({
         orderBy: { occurredAt: 'desc' }
       });
 
-      const getEffectiveAmount = (t: typeof transactions[0]) => {
-        const val = Number(t.amount);
-        return t.section === "CASA" ? val / 2 : val;
-      };
-
-      const totalExpense = transactions
-        .filter(t => getEffectiveAmount(t) < 0 && t.section !== "MAE" && t.section !== "TERCEIROS")
-        .reduce((acc, t) => acc + Math.abs(getEffectiveAmount(t)), 0);
-        
-      const totalIncome = transactions
-        .filter(t => getEffectiveAmount(t) > 0 && t.section !== "MAE" && t.section !== "TERCEIROS")
-        .reduce((acc, t) => acc + getEffectiveAmount(t), 0);
+      const { totalExpense, totalIncome, statsByMotor } = computeDashboardTotals(transactions);
 
       // 2. Alertas: Recorrências que vão cair nos próximos 5 dias
       const next5Days = new Date();
@@ -97,16 +87,6 @@ export const dashboardRouter = createTRPCRouter({
       const budgetLeft = monthlyBudget - totalExpense;
       const dailyRecommended = budgetLeft > 0 ? budgetLeft / daysRemaining : 0;
 
-      // 5. Histórico por motor (Em JS por causa da regra do CASA)
-      const statsByMotor: Record<string, number> = {};
-      
-      transactions
-        .filter(t => t.section !== 'MAE' && t.section !== 'TERCEIROS' && getEffectiveAmount(t) < 0)
-        .forEach(t => {
-          const m = t.motor || "MANUAL";
-          statsByMotor[m] = (statsByMotor[m] || 0) + Math.abs(getEffectiveAmount(t));
-        });
-
       // 6. Agrupamentos Temporais (Dia, Mês, Ano)
       const groupedByDay: Record<string, { dateStr: string, expense: number, income: number, dateObj: Date }> = {};
       const groupedByMonth: Record<string, { label: string, expense: number, income: number }> = {};
@@ -124,7 +104,7 @@ export const dashboardRouter = createTRPCRouter({
         const monthLabel = `${monthNames[dt.getMonth()]} ${dt.getFullYear()}`;
         const yearKey = `${dt.getFullYear()}`;
         
-        const amt = getEffectiveAmount(t);
+        const amt = effectiveAmount(t);
         const isExp = amt < 0;
         const absAmt = Math.abs(amt);
 

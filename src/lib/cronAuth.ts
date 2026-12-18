@@ -1,22 +1,20 @@
 import { timingSafeEqual } from "crypto";
 
-/**
- * Autorização dos crons (Vercel Cron envia `Authorization: Bearer $CRON_SECRET`).
- *
- * Fail-closed: sem CRON_SECRET configurado, NENHUMA requisição passa.
- * Antes, comparar com 'Bearer ' + CRON_SECRET aceitava
- * literalmente "Bearer undefined" quando a env faltava (fail-open), e o
- * cron process-invoices nem checava header — qualquer um disparava
- * Gmail + Gemini + criação de faturas.
- */
+type CronRequestLike = { headers: { get(name: string): string | null } };
+
+/** Autorizacao /api/cron/* fail-closed: aceita header ou Request. */
 export function isAuthorizedCronRequest(
-  authorizationHeader: string | null,
-  cronSecret: string | undefined = process.env.CRON_SECRET,
+  input: string | null | undefined | CronRequestLike,
+  secret: string | undefined = process.env.CRON_SECRET,
 ): boolean {
-  if (!cronSecret) return false;
-  if (!authorizationHeader) return false;
-  const expected = Buffer.from(`Bearer ${cronSecret}`);
-  const received = Buffer.from(authorizationHeader);
-  if (received.length !== expected.length) return false;
-  return timingSafeEqual(received, expected);
+  if (!secret) return false;
+  const header =
+    typeof input === "string" || input == null
+      ? input
+      : input.headers.get("authorization");
+  if (!header) return false;
+  const expected = Buffer.from("Bearer " + secret);
+  const received = Buffer.from(header);
+  if (expected.length !== received.length) return false;
+  return timingSafeEqual(expected, received);
 }
