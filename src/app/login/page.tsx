@@ -104,9 +104,9 @@ export default function LoginPage() {
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
-              onClick={() => handleQuickLogin("rafeltrim@gmail.com")}
+              onClick={() => handleQuickLogin("rafael@financehub.local")}
               className={`px-3 py-2 text-xs rounded-lg border transition-colors cursor-pointer text-left ${
-                email === "rafeltrim@gmail.com"
+                email === "rafael@financehub.local"
                   ? "border-indigo-500 bg-indigo-500/10 text-indigo-300"
                   : "border-slate-800 bg-slate-800/50 text-slate-400 hover:border-slate-700"
               }`}

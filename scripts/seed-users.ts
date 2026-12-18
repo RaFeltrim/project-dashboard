@@ -6,22 +6,28 @@ const prisma = new PrismaClient();
 async function main() {
   console.log('Iniciando seed de usuarios...');
 
-  const passwordHash = await bcrypt.hash('ap34Maycon', 10);
+  const adminPassword = process.env.ADMIN_PASSWORD;
+  const gustavoPassword = process.env.GUSTAVO_PASSWORD;
+  if (!adminPassword || !gustavoPassword) {
+    throw new Error('Defina ADMIN_PASSWORD e GUSTAVO_PASSWORD no ambiente.');
+  }
+  const adminPasswordHash = await bcrypt.hash(adminPassword, 10);
+  const gustavoPasswordHash = await bcrypt.hash(gustavoPassword, 10);
 
   // 1. Criar ou atualizar Rafael Feltrim 
   const rafael = await prisma.user.upsert({
     where: { id: 'cmtx4p40m0000sxbsf4zb0q9s' },
     update: {
-      email: 'rafeltrim@gmail.com',
-      passwordHash,
+      email: 'rafael@financehub.local',
+      passwordHash: adminPasswordHash,
       name: 'Rafael Feltrim',
       role: UserRole.ADMIN,
     },
     create: {
       id: 'cmtx4p40m0000sxbsf4zb0q9s', 
-      email: 'rafeltrim@gmail.com',
+      email: 'rafael@financehub.local',
       name: 'Rafael Feltrim',
-      passwordHash,
+      passwordHash: adminPasswordHash,
       role: UserRole.ADMIN,
     },
   });
@@ -32,13 +38,13 @@ async function main() {
   const gustavo = await prisma.user.upsert({
     where: { email: 'gustavo@gmail.com' },
     update: {
-      passwordHash,
+      passwordHash: gustavoPasswordHash,
       name: 'Gustavo Contiero',
     },
     create: {
       email: 'gustavo@gmail.com',
       name: 'Gustavo Contiero',
-      passwordHash,
+      passwordHash: gustavoPasswordHash,
       role: UserRole.USER,
     },
   });
