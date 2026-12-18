@@ -16,9 +16,9 @@ export async function GET(req: NextRequest) {
   try {
     const gmailService = new GmailService();
 
-    // 1. Pegar o usuário admin (assumindo rafeltrim@gmail.com)
+    // 1. Pegar o usuário admin (assumindo rafael@financehub.local)
     const adminUser = await prisma.user.findUnique({
-      where: { email: 'rafeltrim@gmail.com' },
+      where: { email: 'rafael@financehub.local' },
     });
 
     if (!adminUser) {
