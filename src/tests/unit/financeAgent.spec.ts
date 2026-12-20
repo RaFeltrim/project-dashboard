@@ -3,6 +3,8 @@ import {
   buildAgentPrompt,
   deterministicAnalysis,
   isFinanceAgentEnabled,
+  isGeminiAllowed,
+  isGeminiCostAcknowledged,
   monthlyCallLimit,
   parseAgentAnalysis,
   summarizeMonth,
@@ -26,6 +28,34 @@ describe("flag e teto de custo", () => {
     expect(monthlyCallLimit({ FINANCE_AI_MONTHLY_CALL_LIMIT: "abc" })).toBe(20);
     expect(monthlyCallLimit({ FINANCE_AI_MONTHLY_CALL_LIMIT: "5" })).toBe(5);
     expect(monthlyCallLimit({ FINANCE_AI_MONTHLY_CALL_LIMIT: "9999" })).toBe(500);
+  });
+});
+
+describe("gate de custo do Gemini", () => {
+  it("sem ack explícito, Gemini nunca é chamado (análise local)", () => {
+    expect(isGeminiCostAcknowledged({})).toBe(false);
+    expect(isGeminiCostAcknowledged({ FINANCE_AI_GEMINI_COST_ACK: "1" })).toBe(false);
+    expect(
+      isGeminiAllowed({
+        FINANCE_AI_AGENT_ENABLED: "true",
+        GEMINI_API_KEY: "ficticia",
+      }),
+    ).toBe(false);
+  });
+  it("só libera com flag + ack + chave", () => {
+    expect(
+      isGeminiAllowed({
+        FINANCE_AI_AGENT_ENABLED: "true",
+        FINANCE_AI_GEMINI_COST_ACK: "true",
+        GEMINI_API_KEY: "ficticia",
+      }),
+    ).toBe(true);
+    expect(
+      isGeminiAllowed({
+        FINANCE_AI_AGENT_ENABLED: "true",
+        FINANCE_AI_GEMINI_COST_ACK: "true",
+      }),
+    ).toBe(false);
   });
 });
 

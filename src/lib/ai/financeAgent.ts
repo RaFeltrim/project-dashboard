@@ -20,6 +20,28 @@ export function isFinanceAgentEnabled(
   return env.FINANCE_AI_AGENT_ENABLED === "true";
 }
 
+/**
+ * Gate de custo/privacidade do Gemini: mesmo com a feature ligada, a
+ * chamada paga/free-tier só acontece com reconhecimento explícito
+ * FINANCE_AI_GEMINI_COST_ACK=true (decisão free vs paid tier do Rafael).
+ * Sem isso, a análise é 100% local/determinística (custo zero).
+ */
+export function isGeminiCostAcknowledged(
+  env: Record<string, string | undefined> = process.env,
+): boolean {
+  return env.FINANCE_AI_GEMINI_COST_ACK === "true";
+}
+
+export function isGeminiAllowed(
+  env: Record<string, string | undefined> = process.env,
+): boolean {
+  return (
+    isFinanceAgentEnabled(env) &&
+    isGeminiCostAcknowledged(env) &&
+    Boolean(env.GEMINI_API_KEY)
+  );
+}
+
 /** Teto de chamadas IA por usuário/mês (controle de custo). Padrão: 20. */
 export function monthlyCallLimit(
   env: Record<string, string | undefined> = process.env,

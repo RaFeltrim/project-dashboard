@@ -4,13 +4,17 @@ Análise de gastos do mês vs limite mensal configurável, isolada por
 usuário (tenant). UI em `/agente-ia` (uma coisa por vez: limite →
 gasto vs limite → análise).
 
-## Estado: DESLIGADO por padrão ⚠️
+## Estado: DESLIGADO por padrão ⚠️ (dois gates)
 
-A feature nasce atrás da flag `FINANCE_AI_AGENT_ENABLED` (só liga com
-o valor exato `true`). **Não ativar antes do merge da frente P0 de
-segurança (cron/tenant/IDOR)** — a ordem definida é segurança primeiro,
-agente por último. Com a flag desligada, a tela mostra só o aviso e
-`setLimit`/`summary`/`analyze` retornam `FORBIDDEN`.
+1. `FINANCE_AI_AGENT_ENABLED=true` liga a tela/resumo/análise **local**
+   (determinística, custo zero). Com a flag desligada, a tela mostra só
+   o aviso e `setLimit`/`summary`/`analyze` retornam `FORBIDDEN`.
+2. `FINANCE_AI_GEMINI_COST_ACK=true` é o **ok explícito de
+   custo/privacidade** do Rafael para chamar o Gemini (decisão free
+   tier vs paid tier abaixo). Sem ele, mesmo com a flag ligada e chave
+   presente, **nenhuma chamada ao Gemini acontece** — a análise cai
+   para a local e a UI avisa. A frente P0 de segurança já foi mergeada
+   (#34); o que falta para o Gemini é só este ok de custo.
 
 ## Isolamento por tenant
 
@@ -49,16 +53,23 @@ nomes de pessoas, e-mails, ids nem dados de outros usuários.
 - A chamada só acontece sob demanda (botão "Analisar meu mês"); o
   resumo gasto-vs-limite é determinístico e não chama API.
 
-## Ativação (depois do merge da frente de segurança)
+## Ativação
 
-1. Merge deste PR + migration aplicada no banco (Neon/Vercel).
-2. Confirmar que a frente P0 (cron/tenant/IDOR) está mergeada e no ar.
-3. Decidir free tier vs paid tier do Gemini (privacidade/custo acima).
-4. Na Vercel (Production): `FINANCE_AI_AGENT_ENABLED=true` e, se quiser
-   outro teto, `FINANCE_AI_MONTHLY_CALL_LIMIT=<n>`. Redeploy.
-5. Testar com 2 usuários: cada um só vê o próprio limite/gastos/uso;
+1. Merge com CI verde + ok do Rafael; migration do agente já aplicada
+   em produção (conferir antes: build da Vercel não roda migrations).
+2. **Decisão do Rafael (custo/privacidade): free tier** (grátis, mas o
+   Google pode usar o conteúdo — só agregados — para melhorar produtos)
+   **vs paid tier** (frações de centavo/chamada nos preços acima, sem
+   uso para treino). Sem essa decisão, não setar o ack.
+3. Na Vercel (Production): `FINANCE_AI_AGENT_ENABLED=true` (libera
+   tela + análise local). Para o Gemini, somar
+   `FINANCE_AI_GEMINI_COST_ACK=true` e, se quiser outro teto,
+   `FINANCE_AI_MONTHLY_CALL_LIMIT=<n>` (padrão 20/usuário/mês).
+   Redeploy.
+4. Testar com 2 usuários: cada um só vê o próprio limite/gastos/uso;
    tentar `userId` no body não muda nada (campo ignorado/rejeitado).
-6. Para desligar: remover a flag (ou valor ≠ `true`) e redeploy.
+5. Para desligar o Gemini mantendo o local: remover o ack. Para
+   desligar tudo: remover `FINANCE_AI_AGENT_ENABLED`. Redeploy.
 
 ## Limitações conhecidas
 
