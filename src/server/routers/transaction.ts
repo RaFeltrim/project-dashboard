@@ -15,11 +15,9 @@ export const transactionRouter = createTRPCRouter({
     }))
     .query(async ({ ctx, input }) => {
       const myId = ctx.session.user.id;
-      // TODO [TECH DEBT]: O filtro `section: "CASA"` não está escopado por userId.
-      // Isso significa que transações CASA criadas por qualquer usuário serão visíveis
-      // para todos. O risco é baixo no MVP (apenas Rafael cria transações CASA via UI),
-      // mas a solução definitiva é adicionar `isShared: Boolean` no schema Transaction
-      // e filtrar por `{ isShared: true }` em vez de usar `section` como proxy.
+      // Isolamento: listagem só do próprio usuário (inclusive section
+      // CASA). O compartilhado da casa vive no household (contas/rateio),
+      // nunca abrindo transações pessoais de outro usuário.
       const { where, orderBy } = buildTransactionListQuery(input, myId) as {
         where: Prisma.TransactionWhereInput;
         orderBy: Prisma.TransactionOrderByWithRelationInput;
