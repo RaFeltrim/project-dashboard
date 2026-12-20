@@ -26,6 +26,7 @@ const NAV: NavGroup[] = [
       { href: "/gestao/caixinhas", label: "Caixinhas (Cofres)", accent: "text-emerald-400" },
       { href: "/categorias", label: "Categorias" },
       { href: "/fontes", label: "Fontes (Contas)" },
+      { href: "/casa", label: "Casa" },
         { href: "/agente-ia", label: "Agente IA" },
     ],
   },

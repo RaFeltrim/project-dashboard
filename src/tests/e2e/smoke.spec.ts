@@ -58,4 +58,13 @@ test.describe("Smoke CI — telas principais com seed fictício", () => {
       { timeout: 15000 },
     );
   });
+
+  test("Casa abre sem erro (sem household no seed, oferece criar)", async ({ page }) => {
+    const response = await page.goto("/casa");
+    expect(response?.status()).toBeLessThan(500);
+    await expect(page.locator("main h1").first()).toContainText("Casa", {
+      timeout: 15000,
+    });
+    await expect(page.getByText("A server error occurred")).not.toBeVisible();
+  });
 });

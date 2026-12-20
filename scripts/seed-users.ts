@@ -1,66 +1,115 @@
-import { PrismaClient, UserRole } from '@prisma/client';
-import bcrypt from 'bcryptjs';
+import { PrismaClient, UserRole } from "@prisma/client";
+import bcrypt from "bcryptjs";
 
+/**
+ * Seed seguro de usuários + household (casa).
+ *
+ * Regras:
+ * - Nenhuma senha/e-mail literal no código; tudo via env (cofre/Vercel).
+ * - GUSTAVO_EMAIL + GUSTAVO_PASSWORD criam/atualizam o Gustavo.
+ * - ADMIN_PASSWORD é OPCIONAL: só redefine a senha do Rafael se vier
+ *   definida — rodar o seed do Gustavo nunca reseta o Rafael à toa.
+ * - Senhas com mínimo de 12 caracteres. Nada de senha em log.
+ * - Se Rafael e Gustavo existirem, garante o household ligando os dois
+ *   (Rafael OWNER, Gustavo MEMBER), idempotente.
+ *
+ * Uso (valores só no ambiente, nunca no chat/código):
+ *   GUSTAVO_EMAIL=... GUSTAVO_PASSWORD=... npx tsx scripts/seed-users.ts
+ */
 const prisma = new PrismaClient();
 
+function requireStrongPassword(name: string, value: string | undefined): string {
+  if (!value) throw new Error(`Defina ${name} no ambiente.`);
+  if (value.length < 12) throw new Error(`${name} precisa de pelo menos 12 caracteres.`);
+  return value;
+}
+
 async function main() {
-  console.log('Iniciando seed de usuarios...');
-
-  const adminPassword = process.env.ADMIN_PASSWORD;
-  const gustavoPassword = process.env.GUSTAVO_PASSWORD;
-  if (!adminPassword || !gustavoPassword) {
-    throw new Error('Defina ADMIN_PASSWORD e GUSTAVO_PASSWORD no ambiente.');
+  const gustavoEmail = process.env.GUSTAVO_EMAIL?.trim().toLowerCase();
+  if (!gustavoEmail || !gustavoEmail.includes("@")) {
+    throw new Error("Defina GUSTAVO_EMAIL (e-mail real do Gustavo) no ambiente.");
   }
-  const adminPasswordHash = await bcrypt.hash(adminPassword, 10);
-  const gustavoPasswordHash = await bcrypt.hash(gustavoPassword, 10);
+  const gustavoPassword = requireStrongPassword(
+    "GUSTAVO_PASSWORD",
+    process.env.GUSTAVO_PASSWORD,
+  );
+  const adminPassword = process.env.ADMIN_PASSWORD
+    ? requireStrongPassword("ADMIN_PASSWORD", process.env.ADMIN_PASSWORD)
+    : null;
 
-  // 1. Criar ou atualizar Rafael Feltrim 
-  const rafael = await prisma.user.upsert({
-    where: { id: 'cmtx4p40m0000sxbsf4zb0q9s' },
-    update: {
-      email: 'rafael@financehub.local',
-      passwordHash: adminPasswordHash,
-      name: 'Rafael Feltrim',
-      role: UserRole.ADMIN,
-    },
-    create: {
-      id: 'cmtx4p40m0000sxbsf4zb0q9s', 
-      email: 'rafael@financehub.local',
-      name: 'Rafael Feltrim',
-      passwordHash: adminPasswordHash,
-      role: UserRole.ADMIN,
-    },
+  // Rafael: só mexe se ADMIN_PASSWORD vier definida explicitamente.
+  let rafael = await prisma.user.findUnique({
+    where: { email: "rafael@financehub.local" },
+    select: { id: true, name: true },
   });
+  if (adminPassword) {
+    const passwordHash = await bcrypt.hash(adminPassword, 12);
+    rafael = await prisma.user.upsert({
+      where: { email: "rafael@financehub.local" },
+      update: { passwordHash, name: "Rafael Feltrim", role: UserRole.ADMIN },
+      create: {
+        email: "rafael@financehub.local",
+        name: "Rafael Feltrim",
+        passwordHash,
+        role: UserRole.ADMIN,
+      },
+      select: { id: true, name: true },
+    });
+    console.log("Rafael criado/atualizado (senha redefinida via env).");
+  } else {
+    console.log(
+      rafael
+        ? "Rafael já existe; senha NÃO alterada (ADMIN_PASSWORD ausente)."
+        : "Rafael não existe e ADMIN_PASSWORD ausente: nada criado para ele.",
+    );
+  }
 
-  console.log('Usuario criado/atualizado:', rafael.name, rafael.id);
-
-  // 2. Criar Gustavo Contiero
+  const gustavoHash = await bcrypt.hash(gustavoPassword, 12);
   const gustavo = await prisma.user.upsert({
-    where: { email: 'gustavo@gmail.com' },
-    update: {
-      passwordHash: gustavoPasswordHash,
-      name: 'Gustavo Contiero',
-    },
+    where: { email: gustavoEmail },
+    update: { passwordHash: gustavoHash, name: "Gustavo Contiero" },
     create: {
-      email: 'gustavo@gmail.com',
-      name: 'Gustavo Contiero',
-      passwordHash: gustavoPasswordHash,
+      email: gustavoEmail,
+      name: "Gustavo Contiero",
+      passwordHash: gustavoHash,
       role: UserRole.USER,
     },
+    select: { id: true, name: true },
   });
+  console.log("Gustavo criado/atualizado (login próprio).");
 
-  console.log('Usuario criado/atualizado:', gustavo.name, gustavo.id);
+  // Household ligando os dois, se o Rafael já existir.
+  if (rafael) {
+    const existing = await prisma.householdMember.findFirst({
+      where: { userId: rafael.id },
+      select: { householdId: true },
+    });
+    const householdId =
+      existing?.householdId ??
+      (
+        await prisma.household.create({
+          data: {
+            name: "Casa",
+            members: { create: { userId: rafael.id, role: "OWNER" } },
+          },
+          select: { id: true },
+        })
+      ).id;
+    await prisma.householdMember.upsert({
+      where: { householdId_userId: { householdId, userId: gustavo.id } },
+      create: { householdId, userId: gustavo.id, role: "MEMBER" },
+      update: {},
+    });
+    console.log("Household garantido: Rafael (dono) + Gustavo (membro).");
+  } else {
+    console.log("Household não criado: crie o Rafael primeiro.");
+  }
 
-  const txCount = await prisma.transaction.count({
-    where: { userId: rafael.id }
-  });
-  console.log(`O usuario Rafael possui ${txCount} transacoes no banco.`);
-
-  console.log('Seed de usuarios finalizado!');
   await prisma.$disconnect();
 }
 
-main().catch(e => {
-  console.error(e);
+main().catch(async (e) => {
+  console.error(e instanceof Error ? e.message : "Erro no seed de usuários.");
+  await prisma.$disconnect();
   process.exit(1);
 });
