@@ -117,9 +117,11 @@ export function FinanceAgentCard() {
         <h2 className="text-base font-semibold text-slate-100">3. Análise do agente</h2>
         <p className="text-xs text-slate-500 mt-1">
           Usa o Gemini já configurado no projeto, só com totais do mês (sem descrições).
-          {status.data.hasGeminiKey
+          {status.data.geminiAllowed
             ? ` Análises IA neste mês: ${status.data.callsUsedThisMonth}/${status.data.callsLimitPerMonth}.`
-            : " Sem chave Gemini: análise local, custo zero."}
+            : status.data.hasGeminiKey && !status.data.geminiCostAcknowledged
+              ? " Gemini aguardando ok explícito de custo/privacidade: por enquanto análise local, custo zero."
+              : " Sem chave Gemini: análise local, custo zero."}
         </p>
         <button type="button" disabled={analyze.isPending}
           onClick={() => analyze.mutate({ month, year })}

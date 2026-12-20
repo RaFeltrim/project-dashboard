@@ -7,6 +7,8 @@ import {
   buildAgentPrompt,
   deterministicAnalysis,
   isFinanceAgentEnabled,
+  isGeminiAllowed,
+  isGeminiCostAcknowledged,
   monthlyCallLimit,
   parseAgentAnalysis,
   summarizeMonth,
@@ -92,6 +94,8 @@ export const financeAgentRouter = createTRPCRouter({
     return {
       enabled,
       hasGeminiKey: Boolean(process.env.GEMINI_API_KEY),
+      geminiCostAcknowledged: isGeminiCostAcknowledged(),
+      geminiAllowed: isGeminiAllowed(),
       monthlyLimit: limit ? Number(limit.monthlyLimit) : null,
       alertThresholdPct: limit?.alertThresholdPct ?? 80,
       callsUsedThisMonth: usage?.calls ?? 0,
@@ -141,8 +145,22 @@ export const financeAgentRouter = createTRPCRouter({
       const summary = await loadSummary(ctx, userId, input.month, input.year);
       const fallback = deterministicAnalysis(summary);
 
+      if (!isGeminiCostAcknowledged()) {
+        // Gate de custo: sem ok explícito (free vs paid tier), zero chamada.
+        return {
+          summary,
+          analysis: fallback,
+          quotaExceeded: false,
+          geminiSkipped: "cost-not-acknowledged" as const,
+        };
+      }
       if (!process.env.GEMINI_API_KEY) {
-        return { summary, analysis: fallback, quotaExceeded: false };
+        return {
+          summary,
+          analysis: fallback,
+          quotaExceeded: false,
+          geminiSkipped: "no-key" as const,
+        };
       }
 
       // Teto de custo por usuário no mês corrente (não no mês analisado,
@@ -163,17 +181,17 @@ export const financeAgentRouter = createTRPCRouter({
         return true;
       });
       if (!reserved) {
-        return { summary, analysis: fallback, quotaExceeded: true };
+        return { summary, analysis: fallback, quotaExceeded: true, geminiSkipped: null };
       }
 
       try {
         const prompt = buildAgentPrompt(summary);
         const raw = await callGeminiJSON(prompt.system, prompt.user);
         const analysis = parseAgentAnalysis(raw);
-        return { summary, analysis: analysis ?? fallback, quotaExceeded: false };
+        return { summary, analysis: analysis ?? fallback, quotaExceeded: false, geminiSkipped: null };
       } catch {
         // Provedor fora do ar/quota: usuário ainda recebe a análise local.
-        return { summary, analysis: fallback, quotaExceeded: false };
+        return { summary, analysis: fallback, quotaExceeded: false, geminiSkipped: null };
       }
     }),
 });
