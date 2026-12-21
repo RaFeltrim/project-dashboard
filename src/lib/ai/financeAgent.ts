@@ -144,7 +144,7 @@ export interface AgentAnalysis {
   headline: string;
   insights: string[];
   suggestions: string[];
-  source: "gemini" | "deterministic";
+  source: "gemini" | "groq" | "openrouter" | "openai" | "deterministic";
 }
 
 /** Análise local sem IA: usada sem chave, com erro do provedor ou teto atingido. */
@@ -222,7 +222,10 @@ function cleanList(value: unknown): string[] {
 }
 
 /** Valida a resposta do modelo; inválida => null (router usa fallback local). */
-export function parseAgentAnalysis(raw: unknown): AgentAnalysis | null {
+export function parseAgentAnalysis(
+  raw: unknown,
+  source: AgentAnalysis["source"] = "gemini",
+): AgentAnalysis | null {
   if (!raw || typeof raw !== "object") return null;
   const obj = raw as Record<string, unknown>;
   if (typeof obj.headline !== "string" || obj.headline.trim().length === 0) return null;
@@ -233,6 +236,6 @@ export function parseAgentAnalysis(raw: unknown): AgentAnalysis | null {
     headline: obj.headline.trim().slice(0, 280),
     insights,
     suggestions,
-    source: "gemini",
+    source,
   };
 }

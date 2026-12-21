@@ -2,18 +2,25 @@ import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { createTRPCRouter, protectedProcedure } from "../trpc";
 import { decimalToCents } from "../../lib/ledger/cumulativeBalance";
-import { callGeminiJSON } from "../../lib/integrations/gemini";
 import {
   buildAgentPrompt,
   deterministicAnalysis,
   isFinanceAgentEnabled,
-  isGeminiAllowed,
-  isGeminiCostAcknowledged,
   monthlyCallLimit,
   parseAgentAnalysis,
   summarizeMonth,
   type MonthSummary,
 } from "../../lib/ai/financeAgent";
+import {
+  AI_PROVIDER_INFO,
+  AI_PROVIDERS,
+  assertAiProvider,
+  callProviderJSON,
+  decryptApiKey,
+  encryptApiKey,
+  maskApiKey,
+  testProviderConnection,
+} from "../../lib/ai/providers";
 
 const MONTHS = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 
@@ -83,25 +90,91 @@ export const financeAgentRouter = createTRPCRouter({
     const enabled = isFinanceAgentEnabled();
     const now = new Date();
     const monthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
-    const [limit, usage] = enabled
+    const [limit, usage, keys] = enabled
       ? await Promise.all([
           ctx.prisma.monthlySpendingLimit.findUnique({ where: { userId } }),
           ctx.prisma.aiAgentUsage.findUnique({
             where: { userId_monthKey: { userId, monthKey } },
           }),
+          ctx.prisma.aiProviderKey.findMany({
+            where: { userId },
+            select: { provider: true, keyLast4: true },
+          }),
         ])
-      : [null, null];
+      : [null, null, []];
     return {
       enabled,
-      hasGeminiKey: Boolean(process.env.GEMINI_API_KEY),
-      geminiCostAcknowledged: isGeminiCostAcknowledged(),
-      geminiAllowed: isGeminiAllowed(),
+      providers: AI_PROVIDERS.map((id) => {
+        const saved = keys.find((k) => k.provider === id);
+        return {
+          id,
+          label: AI_PROVIDER_INFO[id].label,
+          costNotice: AI_PROVIDER_INFO[id].costNotice,
+          hasKey: Boolean(saved),
+          maskedKey: saved ? `••••${saved.keyLast4}` : null,
+        };
+      }),
       monthlyLimit: limit ? Number(limit.monthlyLimit) : null,
       alertThresholdPct: limit?.alertThresholdPct ?? 80,
       callsUsedThisMonth: usage?.calls ?? 0,
       callsLimitPerMonth: monthlyCallLimit(),
     };
   }),
+
+  /** Salva a chave do próprio usuário (cifrada; nunca retornada). */
+  saveKey: protectedProcedure
+    .input(
+      z.object({
+        provider: z.enum(AI_PROVIDERS),
+        apiKey: z.string().trim().min(8).max(512),
+        costAcknowledged: z.literal(true),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      assertEnabled();
+      const userId = ctx.session.user.id;
+      const provider = assertAiProvider(input.provider);
+      const encryptedKey = encryptApiKey(input.apiKey);
+      const saved = await ctx.prisma.aiProviderKey.upsert({
+        where: { userId_provider: { userId, provider } },
+        create: { userId, provider, encryptedKey, keyLast4: input.apiKey.slice(-4) },
+        update: { encryptedKey, keyLast4: input.apiKey.slice(-4) },
+        select: { provider: true, keyLast4: true },
+      });
+      return { provider: saved.provider, maskedKey: maskApiKey(input.apiKey) };
+    }),
+
+  removeKey: protectedProcedure
+    .input(z.object({ provider: z.enum(AI_PROVIDERS) }))
+    .mutation(async ({ ctx, input }) => {
+      assertEnabled();
+      await ctx.prisma.aiProviderKey.deleteMany({
+        where: { userId: ctx.session.user.id, provider: input.provider },
+      });
+      return { removed: true };
+    }),
+
+  /** Testa a chave salva do próprio usuário (chamada mínima ao provedor). */
+  testConnection: protectedProcedure
+    .input(z.object({ provider: z.enum(AI_PROVIDERS) }))
+    .mutation(async ({ ctx, input }) => {
+      assertEnabled();
+      const record = await ctx.prisma.aiProviderKey.findUnique({
+        where: { userId_provider: { userId: ctx.session.user.id, provider: input.provider } },
+      });
+      if (!record) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Insira sua chave de API primeiro." });
+      }
+      try {
+        const ok = await testProviderConnection({
+          provider: input.provider,
+          apiKey: decryptApiKey(record.encryptedKey),
+        });
+        return { ok };
+      } catch {
+        return { ok: false };
+      }
+    }),
 
   /** Configura o limite mensal do próprio usuário (upsert por userId da sessão). */
   setLimit: protectedProcedure
@@ -138,28 +211,31 @@ export const financeAgentRouter = createTRPCRouter({
    * qualquer falha/sem chave/teto cai para a análise local.
    */
   analyze: protectedProcedure
-    .input(z.object({ month: z.number().int().min(0).max(11), year: z.number().int().min(2000).max(2100) }))
+    .input(
+      z.object({
+        month: z.number().int().min(0).max(11),
+        year: z.number().int().min(2000).max(2100),
+        provider: z.enum(AI_PROVIDERS).default("gemini"),
+      }),
+    )
     .mutation(async ({ ctx, input }) => {
       assertEnabled();
       const userId = ctx.session.user.id;
       const summary = await loadSummary(ctx, userId, input.month, input.year);
       const fallback = deterministicAnalysis(summary);
 
-      if (!isGeminiCostAcknowledged()) {
-        // Gate de custo: sem ok explícito (free vs paid tier), zero chamada.
-        return {
-          summary,
-          analysis: fallback,
-          quotaExceeded: false,
-          geminiSkipped: "cost-not-acknowledged" as const,
-        };
-      }
-      if (!process.env.GEMINI_API_KEY) {
+      // Fail-closed: só a chave do próprio usuário (sessão) é usada.
+      const keyRecord = await ctx.prisma.aiProviderKey.findUnique({
+        where: { userId_provider: { userId, provider: input.provider } },
+      });
+      if (!keyRecord) {
         return {
           summary,
           analysis: fallback,
           quotaExceeded: false,
           geminiSkipped: "no-key" as const,
+          needsKey: true,
+          provider: input.provider,
         };
       }
 
@@ -181,17 +257,22 @@ export const financeAgentRouter = createTRPCRouter({
         return true;
       });
       if (!reserved) {
-        return { summary, analysis: fallback, quotaExceeded: true, geminiSkipped: null };
+        return { summary, analysis: fallback, quotaExceeded: true, geminiSkipped: null, needsKey: false, provider: input.provider };
       }
 
       try {
         const prompt = buildAgentPrompt(summary);
-        const raw = await callGeminiJSON(prompt.system, prompt.user);
-        const analysis = parseAgentAnalysis(raw);
-        return { summary, analysis: analysis ?? fallback, quotaExceeded: false, geminiSkipped: null };
+        const raw = await callProviderJSON({
+          provider: input.provider,
+          apiKey: decryptApiKey(keyRecord.encryptedKey),
+          system: prompt.system,
+          user: prompt.user,
+        });
+        const analysis = parseAgentAnalysis(raw, input.provider);
+        return { summary, analysis: analysis ?? fallback, quotaExceeded: false, geminiSkipped: null, needsKey: false, provider: input.provider };
       } catch {
         // Provedor fora do ar/quota: usuário ainda recebe a análise local.
-        return { summary, analysis: fallback, quotaExceeded: false, geminiSkipped: null };
+        return { summary, analysis: fallback, quotaExceeded: false, geminiSkipped: null, needsKey: false, provider: input.provider };
       }
     }),
 });

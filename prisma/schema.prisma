@@ -148,6 +148,7 @@ model User {
   householdSharesRecorded HouseholdBillShare[] @relation("SharePaidRecordedBy")
   reminderEmailLogs ReminderEmailLog[]
   pixKeys            PixKey[]
+  aiProviderKeys     AiProviderKey[]
 }
 
 model Account {
@@ -703,4 +704,20 @@ model ReminderEmailLog {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, sentAt])
+}
+
+// Chave de API de IA do próprio usuário (BYOK), criptografada em repouso
+// (AES-256-GCM, PIX_ENCRYPTION_KEY). Nunca retornada/logada; UI só máscara.
+model AiProviderKey {
+  id           String   @id @default(cuid())
+  userId       String
+  provider     String // gemini | groq | openrouter | openai
+  encryptedKey String   @db.Text
+  keyLast4     String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, provider])
+  @@index([userId])
 }

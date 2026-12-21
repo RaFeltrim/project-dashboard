@@ -78,3 +78,25 @@ nomes de pessoas, e-mails, ids nem dados de outros usuários.
   pode passar 1 chamada do teto (impacto: fração de centavo).
 - Análise é consultiva sobre gasto vs limite; não é recomendação de
   investimento.
+
+## Chave do usuário (BYOK) — decisão Rafael 21/12/2026
+
+Rafael autorizou ligar a IA com a chave inserida por ele ao utilizar.
+Provedores: **Gemini** e **Groq** (tier gratuito com limites),
+**OpenRouter** e **OpenAI** (podem cobrar por uso — conta/decisão do
+usuário, aviso de custo na tela antes de salvar, app não compra nada).
+
+- Na tela `/agente-ia`: escolher provedor → colar chave (campo
+  password) → confirmar ciência do custo → Salvar. Status mascarado
+  `••••1234`, testar conexão e remover disponíveis.
+- Produção: chave criptografada em repouso no banco (AES-256-GCM,
+  `PIX_ENCRYPTION_KEY` já existente), por usuário — Gustavo não usa a
+  chave do Rafael nem vice-versa. Nunca retornada/logada.
+- Local: alternativa `.env.local` com `GEMINI_API_KEY`,
+  `GROQ_API_KEY`, `OPENROUTER_API_KEY` ou `OPENAI_API_KEY` (nunca
+  commitar). Env de produção não é gravável pelo app, por isso o
+  banco cifrado é o equivalente seguro do "env local".
+- Sem chave salva: fail-closed, análise local e mensagem pedindo
+  inserir a chave. Migration `20261221190000_ia_chave_usuario`
+  (build Vercel não roda migration: `prisma migrate deploy` manual
+  pós-merge) + `FINANCE_AI_AGENT_ENABLED=true` na Vercel e redeploy.
