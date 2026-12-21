@@ -211,9 +211,10 @@ export const householdRouter = createTRPCRouter({
         throw new TRPCError({ code: "BAD_REQUEST", message: "Rateio inclui quem não é da casa." });
       }
       const totalCents = Math.round(input.totalAmount * 100);
-      const period =
-        input.billingPeriod ??
-        `${input.dueDate.getFullYear()}-${String(input.dueDate.getMonth() + 1).padStart(2, "0")}`;
+      // Competência é o mês da conta, NÃO o mês do vencimento (conta de
+      // novembro vence dia 5 de dezembro e continua sendo de novembro).
+      // Default: mês corrente; a tela envia a competência escolhida.
+      const period = input.billingPeriod ?? currentBillingPeriod();
       // Centavo ímpar alterna para quem acumulou menos no mês:
       // metades do conjunto diferem no máximo R$ 0,01.
       const existingShares = await ctx.prisma.householdBillShare.findMany({
@@ -359,17 +360,25 @@ export const householdRouter = createTRPCRouter({
       const [currentBills, previousBills] = await Promise.all([
         ctx.prisma.householdBill.findMany({
           where: { householdId: household.id, billingPeriod: period },
-          select: { title: true, totalAmount: true },
+          select: { title: true, totalAmount: true, billingPeriod: true },
         }),
         ctx.prisma.householdBill.findMany({
           where: { householdId: household.id, billingPeriod: previousBillingPeriod(period) },
-          select: { title: true, totalAmount: true },
+          select: { title: true, totalAmount: true, billingPeriod: true },
         }),
       ]);
       const built = buildMonthlyChecklist(
         period,
-        currentBills.map((b) => ({ title: b.title, totalCents: decimalToCents(b.totalAmount) })),
-        previousBills.map((b) => ({ title: b.title, totalCents: decimalToCents(b.totalAmount) })),
+        currentBills.map((b) => ({
+          title: b.title,
+          totalCents: decimalToCents(b.totalAmount),
+          billingPeriod: b.billingPeriod,
+        })),
+        previousBills.map((b) => ({
+          title: b.title,
+          totalCents: decimalToCents(b.totalAmount),
+          billingPeriod: b.billingPeriod,
+        })),
       );
       checklist = built.complete ? null : built;
     }
