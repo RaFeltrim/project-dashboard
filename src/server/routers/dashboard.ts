@@ -9,6 +9,7 @@ import {
   DASHBOARD_HISTORY_MAX_YEARS,
 } from "../../lib/limits";
 import { computeDashboardTotals, effectiveAmount } from "../../lib/ledger/dashboard";
+import { computeMonthlyDailyBudget } from "../services/dailyBudget";
 
 export const dashboardRouter = createTRPCRouter({
   getConsolidatedData: protectedProcedure
@@ -100,14 +101,18 @@ export const dashboardRouter = createTRPCRouter({
         select: { id: true, motor: true, fileName: true, createdAt: true },
       });
 
-      // 4. Gasto diário recomendado (simplificado: Saldo / Dias restantes)
-      // Como não temos saldo fácil integrado de todos os bancos no MVP, 
-      // usaremos uma meta de R$ 3000 livre por mês para o cálculo.
-      const monthlyBudget = 3000;
-      const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-      const daysRemaining = daysInMonth - now.getDate() + 1;
-      const budgetLeft = monthlyBudget - totalExpense;
-      const dailyRecommended = budgetLeft > 0 ? budgetLeft / daysRemaining : 0;
+      // 4. Gasto diário recomendado — fonte única (services/dailyBudget),
+      // o mesmo cálculo da entrada rápida para o mês selecionado:
+      // (renda − gastos − metas) / dias restantes. Sem meta fixa no código.
+      const dailyBudget = await computeMonthlyDailyBudget(
+        ctx.prisma,
+        myId,
+        input.selectedMonth ?? now.getMonth(),
+        input.selectedYear ?? now.getFullYear(),
+        now,
+      );
+      const dailyRecommended = dailyBudget.perDayCents / 100;
+      const budgetLeft = dailyBudget.availableCents / 100;
 
       // 6. Agrupamentos Temporais (Dia, Mês, Ano)
       const groupedByDay: Record<string, { dateStr: string, expense: number, income: number, dateObj: Date }> = {};
@@ -184,6 +189,7 @@ export const dashboardRouter = createTRPCRouter({
         pendingInvoices,
         dailyRecommended,
         budgetLeft,
+        dailyBudget,
         statsByMotor,
         historyByDay,
         historyByMonth,
