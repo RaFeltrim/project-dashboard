@@ -142,7 +142,7 @@ export default function CasaPage() {
                 </li>
               ))}
             </ul>
-            {household.data.myRole === "OWNER" && (
+            {household.data?.myRole === "OWNER" && (
               <div className="flex flex-col sm:flex-row gap-2">
                 <input
                   className={inputCls}
@@ -237,7 +237,7 @@ export default function CasaPage() {
                           Desmarcar
                         </button>
                       )}
-                      {!share.isMe && household.data.myRole === "OWNER" && !share.paidAt && (
+                      {!share.isMe && household.data?.myRole === "OWNER" && !share.paidAt && (
                         <button
                           className={btnCls}
                           disabled={markOtherPaid.isPending}
@@ -255,7 +255,7 @@ export default function CasaPage() {
                         </button>
                       )}
                       {!share.isMe &&
-                        household.data.myRole === "OWNER" &&
+                        household.data?.myRole === "OWNER" &&
                         share.paidAt &&
                         share.paidRecordedByMe && (
                           <button
