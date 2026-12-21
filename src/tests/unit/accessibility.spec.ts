@@ -5,6 +5,13 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { DashboardShell } from "../../components/DashboardShell";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/transacoes" }));
+vi.mock("../../lib/trpc", () => ({
+  trpc: {
+    household: {
+      notifications: { useQuery: () => ({ data: { count: 2 } }) },
+    },
+  },
+}));
 vi.mock("../../components/LogoutButton", () => ({
   LogoutButton: () => React.createElement("button", { type: "button" }, "Sair"),
 }));
@@ -35,6 +42,7 @@ describe("shell mobile-first acessivel", () => {
     expect(screen.getByRole("button", { name: "Fechar menu" }).getAttribute("aria-expanded")).toBe("true");
     expect(screen.getByRole("link", { name: "Transações" }).getAttribute("aria-current")).toBe("page");
     expect(screen.getByRole("link", { name: "Dashboard Home" }).getAttribute("aria-current")).toBeNull();
+    expect(screen.getByLabelText("2 notificação(ões) pendente(s)")).toBeTruthy();
   });
 
   it("texto secundario e foco atingem AA sobre os fundos atuais", () => {

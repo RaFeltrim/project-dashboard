@@ -4,12 +4,13 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { LogoutButton } from "./LogoutButton";
+import { trpc } from "../lib/trpc";
 
 type NavItem = { href: string; label: string; accent?: string };
 type NavGroup = { title?: string; items: NavItem[] };
 
 const NAV: NavGroup[] = [
-  { items: [{ href: "/", label: "Dashboard Home" }] },
+  { items: [{ href: "/", label: "Dashboard Home" }, { href: "/notificacoes", label: "Notificações" }] },
   {
     title: "Motores",
     items: [
@@ -59,6 +60,11 @@ export function DashboardShell({
 }) {
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
+  const notifications = trpc.household.notifications.useQuery(undefined, {
+    enabled: hasSession,
+    staleTime: 60_000,
+  });
+  const notificationCount = notifications.data?.count ?? 0;
 
   // Fecha o menu mobile com Escape (troca de rota fecha no clique do link).
   useEffect(() => {
@@ -89,7 +95,17 @@ export function DashboardShell({
                   active ? "bg-slate-800 font-semibold text-slate-100" : item.accent ?? "text-slate-300"
                 }`}
               >
-                {item.label}
+                <span className="flex items-center gap-2">
+                  {item.label}
+                  {item.href === "/notificacoes" && notificationCount > 0 ? (
+                    <span
+                      aria-label={`${notificationCount} notificação(ões) pendente(s)`}
+                      className="inline-flex min-h-[24px] min-w-[24px] items-center justify-center rounded-full bg-blue-600 px-1 text-xs font-semibold text-white"
+                    >
+                      {notificationCount}
+                    </span>
+                  ) : null}
+                </span>
               </Link>
             );
           })}

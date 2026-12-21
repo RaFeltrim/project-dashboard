@@ -6,9 +6,15 @@ import { decimalToCents } from "../../lib/ledger/cumulativeBalance";
 import {
   currentBillingPeriod,
   isValidBillingPeriod,
-  splitEqualCents,
+  splitEqualCentsBalanced,
   summarizeShares,
 } from "../../lib/household";
+import {
+  buildDebtNotifications,
+  buildMonthlyChecklist,
+  canRegisterSharePayment,
+  previousBillingPeriod,
+} from "../../lib/notifications";
 import {
   decryptPixKey,
   encryptPixKey,
@@ -22,7 +28,8 @@ import {
  * Isolamento:
  * - userId SEMPRE da sessão; nenhum input aceita userId do dono.
  * - Conta da casa só é visível/editável por membros do household.
- * - Cada um só marca a PRÓPRIA parte como paga, com banco próprio.
+ * - Cada um marca a própria parte; o DONO também registra a do outro
+ *   membro (com trilha paidRecordedById). Não-membro nunca.
  * - Dados pessoais (transações etc.) NÃO são abertos pelo household.
  * - Pix: listagem só mascarada; reveal só para dono ou co-membro do
  *   mesmo household (para pagar a parte dele). Nunca logar a chave.
@@ -138,6 +145,7 @@ export const householdRouter = createTRPCRouter({
             include: {
               user: { select: { id: true, name: true } },
               paidFromFundingSource: { select: { id: true, name: true } },
+              paidRecordedBy: { select: { id: true, name: true } },
             },
           },
         },
@@ -152,6 +160,8 @@ export const householdRouter = createTRPCRouter({
           amountPaidCents: s.amountPaid ? decimalToCents(s.amountPaid) : null,
           paidAt: s.paidAt,
           paidFromBankName: s.paidFromFundingSource?.name ?? null,
+          paidRecordedByName: s.paidRecordedBy?.name ?? null,
+          paidRecordedByMe: s.paidRecordedBy?.id === ctx.session.user.id,
         }));
         return {
           id: bill.id,
@@ -201,7 +211,24 @@ export const householdRouter = createTRPCRouter({
         throw new TRPCError({ code: "BAD_REQUEST", message: "Rateio inclui quem não é da casa." });
       }
       const totalCents = Math.round(input.totalAmount * 100);
-      const parts = splitEqualCents(totalCents, shareUserIds.length);
+      const period =
+        input.billingPeriod ??
+        `${input.dueDate.getFullYear()}-${String(input.dueDate.getMonth() + 1).padStart(2, "0")}`;
+      // Centavo ímpar alterna para quem acumulou menos no mês:
+      // metades do conjunto diferem no máximo R$ 0,01.
+      const existingShares = await ctx.prisma.householdBillShare.findMany({
+        where: {
+          userId: { in: shareUserIds },
+          bill: { householdId: input.householdId, billingPeriod: period },
+        },
+        select: { userId: true, amountDue: true },
+      });
+      const existingTotals = shareUserIds.map((id) =>
+        existingShares
+          .filter((sh) => sh.userId === id)
+          .reduce((acc, sh) => acc + decimalToCents(sh.amountDue), 0),
+      );
+      const parts = splitEqualCentsBalanced(totalCents, existingTotals);
       const bill = await ctx.prisma.householdBill.create({
         data: {
           householdId: input.householdId,
@@ -209,9 +236,7 @@ export const householdRouter = createTRPCRouter({
           title: input.title,
           totalAmount: totalCents / 100,
           dueDate: input.dueDate,
-          billingPeriod:
-            input.billingPeriod ??
-            `${input.dueDate.getFullYear()}-${String(input.dueDate.getMonth() + 1).padStart(2, "0")}`,
+          billingPeriod: period,
           notes: input.notes,
           shares: {
             create: shareUserIds.map((userId, i) => ({
@@ -267,6 +292,7 @@ export const householdRouter = createTRPCRouter({
           amountPaid: share.amountDue,
           paidAt: new Date(),
           paidFromFundingSourceId: input.fundingSourceId ?? null,
+          paidRecordedById: ctx.session.user.id,
         },
       });
       return { id: updated.id, paidAt: updated.paidAt };
@@ -283,7 +309,126 @@ export const householdRouter = createTRPCRouter({
       }
       await ctx.prisma.householdBillShare.update({
         where: { id: share.id },
-        data: { amountPaid: null, paidAt: null, paidFromFundingSourceId: null },
+        data: {
+          amountPaid: null,
+          paidAt: null,
+          paidFromFundingSourceId: null,
+          paidRecordedById: null,
+        },
+      });
+      return { ok: true };
+    }),
+
+  /**
+   * Notificações derivadas (sem tabela): dívida da casa para quem deve e
+   * lembrete mensal de checklist para o dono. Somem quando resolvidas.
+   */
+  notifications: protectedProcedure.query(async ({ ctx }) => {
+    const membership = await myMembership(ctx);
+    if (!membership) return { debt: [], checklist: null, count: 0 };
+    const household = membership.household;
+    const owner = household.members.find((m) => m.role === "OWNER");
+    const isOwner = membership.role === "OWNER";
+
+    const myPending = await ctx.prisma.householdBillShare.findMany({
+      where: {
+        userId: ctx.session.user.id,
+        paidAt: null,
+        bill: { householdId: household.id },
+      },
+      select: {
+        amountDue: true,
+        amountPaid: true,
+        bill: { select: { billingPeriod: true } },
+      },
+    });
+    const debt = isOwner
+      ? []
+      : buildDebtNotifications(
+          myPending.map((sh) => ({
+            billingPeriod: sh.bill.billingPeriod,
+            amountDueCents: decimalToCents(sh.amountDue),
+            amountPaidCents: sh.amountPaid ? decimalToCents(sh.amountPaid) : null,
+          })),
+          owner?.user.name ?? null,
+        );
+
+    let checklist = null;
+    if (isOwner) {
+      const period = currentBillingPeriod();
+      const [currentBills, previousBills] = await Promise.all([
+        ctx.prisma.householdBill.findMany({
+          where: { householdId: household.id, billingPeriod: period },
+          select: { title: true, totalAmount: true },
+        }),
+        ctx.prisma.householdBill.findMany({
+          where: { householdId: household.id, billingPeriod: previousBillingPeriod(period) },
+          select: { title: true, totalAmount: true },
+        }),
+      ]);
+      const built = buildMonthlyChecklist(
+        period,
+        currentBills.map((b) => ({ title: b.title, totalCents: decimalToCents(b.totalAmount) })),
+        previousBills.map((b) => ({ title: b.title, totalCents: decimalToCents(b.totalAmount) })),
+      );
+      checklist = built.complete ? null : built;
+    }
+    return { debt, checklist, count: debt.length + (checklist ? 1 : 0) };
+  }),
+
+  /** Dono registra o pagamento da parte de outro membro (ex.: Pix já feito). */
+  markSharePaidByOwner: protectedProcedure
+    .input(z.object({ shareId: z.string() }))
+    .mutation(async ({ ctx, input }) => {
+      const share = await ctx.prisma.householdBillShare.findUnique({
+        where: { id: input.shareId },
+        include: { bill: { select: { householdId: true } } },
+      });
+      if (!share) throw new TRPCError({ code: "NOT_FOUND" });
+      const me = await requireMembership(ctx, share.bill.householdId);
+      if (
+        !canRegisterSharePayment({
+          actorId: ctx.session.user.id,
+          actorRole: me.role,
+          shareUserId: share.userId,
+        }) ||
+        share.userId === ctx.session.user.id
+      ) {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "Só o dono da casa registra o pagamento de outro membro.",
+        });
+      }
+      const updated = await ctx.prisma.householdBillShare.update({
+        where: { id: share.id },
+        data: {
+          amountPaid: share.amountDue,
+          paidAt: new Date(),
+          paidRecordedById: ctx.session.user.id,
+        },
+      });
+      return { id: updated.id, paidAt: updated.paidAt };
+    }),
+
+  /** Dono desfaz um registro que ele fez na parte de outro membro. */
+  unmarkSharePaidByOwner: protectedProcedure
+    .input(z.object({ shareId: z.string() }))
+    .mutation(async ({ ctx, input }) => {
+      const share = await ctx.prisma.householdBillShare.findUnique({
+        where: { id: input.shareId },
+        include: { bill: { select: { householdId: true } } },
+      });
+      if (!share) throw new TRPCError({ code: "NOT_FOUND" });
+      const me = await requireMembership(ctx, share.bill.householdId);
+      if (me.role !== "OWNER" || share.paidRecordedById !== ctx.session.user.id) {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "Só o dono desfaz o registro que ele fez.",
+        });
+      }
+      await ctx.prisma.householdBillShare.update({
+        where: { id: share.id },
+        data: { amountPaid: null, paidAt: null, paidRecordedById: null },
       });
       return { ok: true };
     }),

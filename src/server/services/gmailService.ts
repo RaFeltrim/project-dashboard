@@ -101,6 +101,29 @@ export class GmailService {
   }
 
   /**
+   * Envia e-mail simples pela Gmail API (mesma conta OAuth já configurada).
+   * Exige escopo gmail.send no refresh token; sem ele a API recusa e o
+   * chamador trata como falha (nunca logar destinatário/conteúdo).
+   */
+  async sendEmail(to: string, subject: string, text: string) {
+    const raw = Buffer.from(
+      [
+        `To: ${to}`,
+        `Subject: =?UTF-8?B?${Buffer.from(subject).toString('base64')}?=`,
+        'Content-Type: text/plain; charset="UTF-8"',
+        '',
+        text,
+      ].join('\r\n'),
+    ).toString('base64url');
+    const response = await withTimeout(
+      this.gmail.users.messages.send({ userId: 'me', requestBody: { raw } }),
+      GMAIL_TIMEOUT_MS,
+      'Gmail sendEmail',
+    );
+    return response.data;
+  }
+
+  /**
    * Marca a mensagem como lida removendo a label UNREAD.
    */
   async markAsRead(messageId: string) {

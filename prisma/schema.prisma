@@ -145,6 +145,8 @@ model User {
   householdMembers   HouseholdMember[]
   householdBillsCreated HouseholdBill[] @relation("HouseholdBillCreator")
   householdBillShares HouseholdBillShare[]
+  householdSharesRecorded HouseholdBillShare[] @relation("SharePaidRecordedBy")
+  reminderEmailLogs ReminderEmailLog[]
   pixKeys            PixKey[]
 }
 
@@ -658,11 +660,14 @@ model HouseholdBillShare {
   amountPaid              Decimal?       @db.Decimal(12, 2)
   paidAt                  DateTime?
   paidFromFundingSourceId String?
+  // Quem registrou o pagamento (o próprio membro ou o dono da casa).
+  paidRecordedById        String?
   createdAt               DateTime       @default(now())
   updatedAt               DateTime       @updatedAt
   bill                    HouseholdBill  @relation(fields: [billId], references: [id], onDelete: Cascade)
   user                    User           @relation(fields: [userId], references: [id], onDelete: Cascade)
   paidFromFundingSource   FundingSource? @relation("SharePaidFrom", fields: [paidFromFundingSourceId], references: [id], onDelete: SetNull)
+  paidRecordedBy          User?          @relation("SharePaidRecordedBy", fields: [paidRecordedById], references: [id], onDelete: SetNull)
 
   @@unique([billId, userId])
   @@index([userId, paidAt])
@@ -686,4 +691,16 @@ model PixKey {
   fundingSource   FundingSource @relation(fields: [fundingSourceId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+}
+
+// Idempotência do lembrete de pagamento por e-mail: 1 envio por
+// vencimento por dia (dedupeKey = "<origem>:<id>:<YYYY-MM-DD>").
+model ReminderEmailLog {
+  id        String   @id @default(cuid())
+  userId    String
+  dedupeKey String   @unique
+  sentAt    DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, sentAt])
 }

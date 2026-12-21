@@ -10,7 +10,7 @@ function brl(cents: number) {
 const inputCls =
   "w-full rounded-lg bg-slate-950 border border-slate-800 px-3 py-2 text-sm text-slate-100";
 const btnCls =
-  "rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-50";
+  "inline-flex min-h-[44px] items-center rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300";
 const cardCls = "bg-slate-900 border border-slate-800 rounded-xl p-6 shadow-sm space-y-4";
 
 export default function CasaPage() {
@@ -28,9 +28,23 @@ export default function CasaPage() {
 
   const [houseName, setHouseName] = useState("Casa");
   const [memberEmail, setMemberEmail] = useState("");
-  const [billTitle, setBillTitle] = useState("");
-  const [billTotal, setBillTotal] = useState("");
-  const [billDue, setBillDue] = useState("");
+  // Pré-preenchimento vindo do checklist (?item=&sugestao=), lido 1x.
+  const [prefill] = useState(() => {
+    if (typeof window === "undefined") return { item: "", sugestao: "", due: "" };
+    const params = new URLSearchParams(window.location.search);
+    const item = params.get("item") ?? "";
+    const now = new Date();
+    return {
+      item,
+      sugestao: params.get("sugestao") ?? "",
+      due: item
+        ? new Date(now.getFullYear(), now.getMonth(), 5).toISOString().slice(0, 10)
+        : "",
+    };
+  });
+  const [billTitle, setBillTitle] = useState(prefill.item);
+  const [billTotal, setBillTotal] = useState(prefill.sugestao);
+  const [billDue, setBillDue] = useState(prefill.due);
   const [payBankByShare, setPayBankByShare] = useState<Record<string, string>>({});
   const [pixBank, setPixBank] = useState("");
   const [pixType, setPixType] = useState<"CPF" | "CNPJ" | "EMAIL" | "PHONE" | "RANDOM">("EMAIL");
@@ -42,7 +56,9 @@ export default function CasaPage() {
     utils.household.myHousehold.invalidate();
     utils.household.monthDashboard.invalidate();
     utils.household.householdPixKeys.invalidate();
+    utils.household.notifications.invalidate();
   };
+
   const onError = (e: { message: string }) => setMsg(e.message);
 
   const createHousehold = trpc.household.createHousehold.useMutation({
@@ -79,6 +95,14 @@ export default function CasaPage() {
     onError,
   });
   const revealPix = trpc.household.revealPixKey.useMutation({ onError });
+  const markOtherPaid = trpc.household.markSharePaidByOwner.useMutation({
+    onSuccess: invalidate,
+    onError,
+  });
+  const unmarkOtherPaid = trpc.household.unmarkSharePaidByOwner.useMutation({
+    onSuccess: invalidate,
+    onError,
+  });
 
   if (household.isLoading) return <p className="text-slate-400 text-sm">Carregando…</p>;
 
@@ -167,7 +191,11 @@ export default function CasaPage() {
                       <span>
                         {share.name ?? "Sem nome"}: {brl(share.amountDueCents)}{" "}
                         {share.paidAt
-                          ? `— pago${share.paidFromBankName ? ` via ${share.paidFromBankName}` : ""}`
+                          ? `— pago${share.paidFromBankName ? ` via ${share.paidFromBankName}` : ""}${
+                              share.paidRecordedByName && !share.paidRecordedByMe
+                                ? ` (registrado por ${share.paidRecordedByName})`
+                                : ""
+                            }`
                           : "— pendente"}
                       </span>
                       {share.isMe && !share.paidAt && (
@@ -203,12 +231,40 @@ export default function CasaPage() {
                       )}
                       {share.isMe && share.paidAt && (
                         <button
-                          className="text-sm text-slate-400 underline"
+                          className="inline-flex min-h-[44px] items-center text-sm text-slate-400 underline"
                           onClick={() => unmarkPaid.mutate({ shareId: share.id })}
                         >
                           Desmarcar
                         </button>
                       )}
+                      {!share.isMe && household.data.myRole === "OWNER" && !share.paidAt && (
+                        <button
+                          className={btnCls}
+                          disabled={markOtherPaid.isPending}
+                          onClick={() => {
+                            if (
+                              window.confirm(
+                                `Registrar pagamento de ${share.name ?? "membro"} (${brl(share.amountDueCents)})? Use quando ele já pagou, ex.: no Pix.`,
+                              )
+                            ) {
+                              markOtherPaid.mutate({ shareId: share.id });
+                            }
+                          }}
+                        >
+                          Registrar pagamento de {share.name ?? "membro"}
+                        </button>
+                      )}
+                      {!share.isMe &&
+                        household.data.myRole === "OWNER" &&
+                        share.paidAt &&
+                        share.paidRecordedByMe && (
+                          <button
+                            className="inline-flex min-h-[44px] items-center text-sm text-slate-400 underline"
+                            onClick={() => unmarkOtherPaid.mutate({ shareId: share.id })}
+                          >
+                            Desfazer registro
+                          </button>
+                        )}
                     </li>
                   ))}
                 </ul>
