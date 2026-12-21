@@ -9,7 +9,11 @@ import {
 } from "../../lib/notifications";
 import { splitEqualCentsBalanced } from "../../lib/household";
 import {
+  buildMonthlyLaunchEmail,
   buildReminderEmail,
+  decideMonthlyLaunch,
+  monthlyLaunchDedupeKey,
+  monthlyLaunchPeriod,
   reminderConfigFromEnv,
   reminderDedupeKey,
   selectDueReminders,
@@ -182,5 +186,50 @@ describe("lembrete por e-mail (só para o dono configurado)", () => {
     expect(email.text).toContain("Aluguel");
     expect(email.text).toContain("vence em 3 dia(s)");
     expect(email.text).toContain("vence hoje");
+  });
+});
+
+describe("e-mail mensal dia 1 (lançamentos do apartamento)", () => {
+  const config = reminderConfigFromEnv({
+    FINANCE_REMINDER_EMAIL_ENABLED: "true",
+    FINANCE_REMINDER_EMAIL: "dono@example.com",
+  });
+  const missing = ["Água", "Energia", "Internet", "Aluguel", "Condomínio"];
+  it("dia 1 às 08h BRT (11h UTC) envia; dia 2 não", () => {
+    const dia1 = new Date("2027-01-01T11:00:00Z");
+    expect(monthlyLaunchPeriod(dia1)).toBe("2027-01");
+    expect(decideMonthlyLaunch({ now: dia1, missingLabels: missing, alreadySent: false, config }))
+      .toEqual({ send: true, period: "2027-01" });
+    const dia2 = new Date("2027-01-02T11:00:00Z");
+    expect(monthlyLaunchPeriod(dia2)).toBeNull();
+    expect(decideMonthlyLaunch({ now: dia2, missingLabels: missing, alreadySent: false, config }))
+      .toEqual({ send: false, reason: "not-day-1" });
+  });
+  it("fronteira de fuso: 01/01 02h UTC ainda é 31/12 em São Paulo", () => {
+    expect(monthlyLaunchPeriod(new Date("2027-01-01T02:00:00Z"))).toBeNull();
+    expect(monthlyLaunchPeriod(new Date("2027-01-01T03:00:00Z"))).toBe("2027-01");
+  });
+  it("idempotência: já enviado no mês não repete; chave distinta dos vencimentos", () => {
+    const dia1 = new Date("2027-01-01T11:00:00Z");
+    expect(decideMonthlyLaunch({ now: dia1, missingLabels: missing, alreadySent: true, config }))
+      .toEqual({ send: false, reason: "already-sent" });
+    expect(monthlyLaunchDedupeKey("2027-01")).toBe("monthly-launch:2027-01");
+    expect(monthlyLaunchDedupeKey("2027-01")).not.toContain("house-share");
+  });
+  it("checklist completo não incomoda; flag desligada não envia", () => {
+    const dia1 = new Date("2027-01-01T11:00:00Z");
+    expect(decideMonthlyLaunch({ now: dia1, missingLabels: [], alreadySent: false, config }))
+      .toEqual({ send: false, reason: "checklist-complete" });
+    expect(decideMonthlyLaunch({ now: dia1, missingLabels: missing, alreadySent: false, config: reminderConfigFromEnv({}) }))
+      .toEqual({ send: false, reason: "disabled" });
+  });
+  it("e-mail lista o que falta, link de notificações, destinatário só da env", () => {
+    const email = buildMonthlyLaunchEmail("2027-01", ["Água", "Energia"], "https://app.example.com/");
+    expect(email.subject).toContain("01/2027");
+    expect(email.text).toContain("lançamentos do apartamento este mês");
+    expect(email.text).toContain("Água, Energia");
+    expect(email.text).toContain("https://app.example.com/notificacoes");
+    // Nenhum membro é destinatário: a config só conhece o e-mail da env.
+    expect(config.recipient).toBe("dono@example.com");
   });
 });

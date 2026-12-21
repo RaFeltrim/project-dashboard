@@ -3,12 +3,17 @@ import { isAuthorizedCronRequest } from "../../../../lib/cronAuth";
 import { prisma } from "../../../../lib/prisma";
 import { decimalToCents } from "../../../../lib/ledger/cumulativeBalance";
 import {
+  buildMonthlyLaunchEmail,
   buildReminderEmail,
+  decideMonthlyLaunch,
+  monthlyLaunchDedupeKey,
+  monthlyLaunchPeriod,
   reminderConfigFromEnv,
   reminderDedupeKey,
   selectDueReminders,
   type ReminderCandidate,
 } from "../../../../lib/paymentReminders";
+import { buildMonthlyChecklist } from "../../../../lib/notifications";
 import { GmailService } from "../../../../server/services/gmailService";
 
 export const maxDuration = 60;
@@ -35,7 +40,7 @@ export async function GET(req: NextRequest) {
   // faturas pendentes dele com vencimento.
   const owners = await prisma.householdMember.findMany({
     where: { role: "OWNER" },
-    select: { userId: true },
+    select: { userId: true, householdId: true },
   });
   const ownerIds = owners.map((o) => o.userId);
   if (ownerIds.length === 0) {
@@ -79,35 +84,85 @@ export async function GET(req: NextRequest) {
   ].filter((c) => c.amountCents > 0);
 
   const due = selectDueReminders(candidates, now, config.leadDays) as typeof candidates;
-  if (due.length === 0) {
-    return NextResponse.json({ ok: true, sent: 0, reason: "nothing-due" });
-  }
-
-  // Idempotência: só entram os vencimentos ainda não avisados hoje.
   const fresh: typeof due = [];
   for (const c of due) {
     const dedupeKey = reminderDedupeKey(c.key, now);
     const existing = await prisma.reminderEmailLog.findUnique({ where: { dedupeKey } });
     if (!existing) fresh.push(c);
   }
-  if (fresh.length === 0) {
-    return NextResponse.json({ ok: true, sent: 0, reason: "already-sent-today" });
+
+  let sent = 0;
+  if (fresh.length > 0) {
+    const email = buildReminderEmail(fresh, now);
+    try {
+      await new GmailService().sendEmail(config.recipient, email.subject, email.text);
+    } catch {
+      // Sem detalhe no log (pode conter destinatário). Flag/scope conferem no PR.
+      return NextResponse.json({ ok: false, sent: 0, reason: "send-failed" }, { status: 502 });
+    }
+    await prisma.reminderEmailLog.createMany({
+      data: fresh.map((c) => ({
+        userId: c.userId,
+        dedupeKey: reminderDedupeKey(c.key, now),
+      })),
+      skipDuplicates: true,
+    });
+    sent = fresh.length;
   }
 
-  const email = buildReminderEmail(fresh, now);
-  try {
-    await new GmailService().sendEmail(config.recipient, email.subject, email.text);
-  } catch {
-    // Sem detalhe no log (pode conter destinatário). Flag/scope conferem no PR.
-    return NextResponse.json({ ok: false, sent: 0, reason: "send-failed" }, { status: 502 });
+  // Dia 1 (America/Sao_Paulo): e-mail pedindo os lançamentos do
+  // apartamento do mês, só se faltar item do checklist. Idempotente
+  // por mês via ReminderEmailLog; destinatário só o da env (dono).
+  let monthlyLaunch: string = "not-day-1";
+  const period = monthlyLaunchPeriod(now);
+  if (period) {
+    const bills = await prisma.householdBill.findMany({
+      where: {
+        householdId: { in: owners.map((o) => o.householdId) },
+        billingPeriod: period,
+      },
+      select: { title: true, totalAmount: true, billingPeriod: true },
+    });
+    const checklist = buildMonthlyChecklist(
+      period,
+      bills.map((b) => ({
+        title: b.title,
+        totalCents: decimalToCents(b.totalAmount),
+        billingPeriod: b.billingPeriod,
+      })),
+      [],
+    );
+    const dedupeKey = monthlyLaunchDedupeKey(period);
+    const existing = await prisma.reminderEmailLog.findUnique({ where: { dedupeKey } });
+    const decision = decideMonthlyLaunch({
+      now,
+      missingLabels: checklist.missing.map((i) => i.label),
+      alreadySent: Boolean(existing),
+      config,
+    });
+    if (decision.send) {
+      const email = buildMonthlyLaunchEmail(
+        decision.period,
+        checklist.missing.map((i) => i.label),
+        process.env.FINANCE_APP_URL,
+      );
+      try {
+        await new GmailService().sendEmail(config.recipient, email.subject, email.text);
+      } catch {
+        return NextResponse.json(
+          { ok: false, sent, reason: "send-failed" },
+          { status: 502 },
+        );
+      }
+      await prisma.reminderEmailLog.createMany({
+        data: [{ userId: owners[0].userId, dedupeKey }],
+        skipDuplicates: true,
+      });
+      monthlyLaunch = "sent";
+    } else {
+      monthlyLaunch = decision.reason;
+    }
   }
 
-  await prisma.reminderEmailLog.createMany({
-    data: fresh.map((c) => ({
-      userId: c.userId,
-      dedupeKey: reminderDedupeKey(c.key, now),
-    })),
-    skipDuplicates: true,
-  });
-  return NextResponse.json({ ok: true, sent: fresh.length });
+  return NextResponse.json({ ok: true, sent, monthlyLaunch });
 }

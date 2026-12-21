@@ -77,3 +77,65 @@ export function buildReminderEmail(reminders: ReminderCandidate[], now: Date) {
     text: ["Pagamentos pendentes para você:", "", ...lines, "", "Abra o Finance Hub para conferir."].join("\n"),
   };
 }
+
+/** Data civil em America/Sao_Paulo (cron 11h UTC = 08h BRT, mesmo dia). */
+export function saoPauloDateParts(now: Date): { year: number; month: number; day: number } {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Sao_Paulo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(now);
+  const get = (t: string) => Number(parts.find((p) => p.type === t)?.value);
+  return { year: get("year"), month: get("month"), day: get("day") };
+}
+
+/** Competência (YYYY-MM) se hoje é dia 1 em São Paulo; senão null. */
+export function monthlyLaunchPeriod(now: Date): string | null {
+  const { year, month, day } = saoPauloDateParts(now);
+  if (day !== 1) return null;
+  return `${year}-${String(month).padStart(2, "0")}`;
+}
+
+/** Idempotência mensal: 1 e-mail de lançamento por mês, chave distinta dos vencimentos. */
+export function monthlyLaunchDedupeKey(period: string): string {
+  return `monthly-launch:${period}`;
+}
+
+export type MonthlyLaunchDecision =
+  | { send: true; period: string }
+  | { send: false; reason: "disabled" | "not-day-1" | "checklist-complete" | "already-sent" };
+
+/**
+ * Dia 1: pede os lançamentos do apartamento do mês. Se o checklist já
+ * estiver completo (lançou tudo antes), não incomoda. Destinatário é só
+ * o da env (dono configurado); nenhum membro recebe e-mail.
+ */
+export function decideMonthlyLaunch(input: {
+  now: Date;
+  missingLabels: string[];
+  alreadySent: boolean;
+  config: ReminderConfig;
+}): MonthlyLaunchDecision {
+  if (!input.config.enabled || !input.config.recipient) return { send: false, reason: "disabled" };
+  const period = monthlyLaunchPeriod(input.now);
+  if (!period) return { send: false, reason: "not-day-1" };
+  if (input.missingLabels.length === 0) return { send: false, reason: "checklist-complete" };
+  if (input.alreadySent) return { send: false, reason: "already-sent" };
+  return { send: true, period };
+}
+
+export function buildMonthlyLaunchEmail(period: string, missingLabels: string[], appUrl?: string | null) {
+  const [year, month] = period.split("-");
+  const link = appUrl ? `${appUrl.replace(/\/$/, "")}/notificacoes` : "/notificacoes";
+  return {
+    subject: `Finance Hub: lançamentos do apartamento de ${month}/${year}`,
+    text: [
+      "Você precisa fazer os lançamentos do apartamento este mês.",
+      "",
+      `Falta lançar: ${missingLabels.join(", ")}.`,
+      "",
+      `Abra as notificações para lançar: ${link}`,
+    ].join("\n"),
+  };
+}
