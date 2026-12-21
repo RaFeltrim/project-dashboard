@@ -61,7 +61,7 @@ export function QuickEntryCard({ month, year }: { month: number; year: number })
           <strong className={budget.overBudget ? "text-rose-400" : "text-emerald-400"}>
             {formatBRL(budget.perDayCents)}/dia
           </strong>{" "}
-          ({formatBRL(budget.availableCents)} disponíveis em {budget.daysRemaining} dias
+          (renda − gastos − metas: {formatBRL(budget.availableCents)} livres em {budget.daysRemaining} dias restantes
           {budget.overBudget ? " — mês estourado" : ""})
         </p>
       ) : null}

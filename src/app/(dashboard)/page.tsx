@@ -229,8 +229,12 @@ export default function Home() {
         </div>
         <div className="card-token border border-slate-800 bg-slate-900 p-5">
           <h2 className="text-sm font-medium text-slate-400">Gasto Diário Recomendado</h2>
-          <p className="mt-2 break-words text-3xl font-bold text-emerald-400">{formatBRL(data.dailyRecommended)}</p>
-          <p className="mt-2 text-xs text-slate-400">Baseado no saldo livre de {formatBRL(data.budgetLeft)}</p>
+          <p className={`mt-2 break-words text-3xl font-bold ${data.dailyBudget.overBudget ? "text-rose-400" : "text-emerald-400"}`}>{formatBRL(data.dailyRecommended)}</p>
+          <p className="mt-2 text-xs text-slate-400">
+            {MONTH_NAMES[selectedMonth]}/{selectedYear}: renda − gastos − metas = {formatBRL(data.budgetLeft)} livres
+            em {data.dailyBudget.daysRemaining} dias restantes
+            {data.dailyBudget.overBudget ? " — mês estourado" : ""}
+          </p>
         </div>
       </section>
 

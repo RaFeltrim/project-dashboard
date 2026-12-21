@@ -84,7 +84,61 @@ export default function TransacoesPage() {
         </div>
       </div>
 
-      <div className="bg-slate-900 border border-slate-800 rounded-xl shadow-sm overflow-hidden">
+      {/* Ordenação no mobile (a tabela ordenável é só desktop) */}
+      <div className="md:hidden">
+        <label htmlFor="transacoes-ordenar" className="mb-1 block text-sm text-slate-300">Ordenar por</label>
+        <select
+          id="transacoes-ordenar"
+          value={`${sortBy}:${sortOrder}`}
+          onChange={(e) => {
+            const [by, order] = e.target.value.split(":") as [SortBy, SortOrder];
+            setSortBy(by);
+            setSortOrder(order);
+          }}
+          className="min-h-[44px] w-full bg-slate-950 border border-slate-800 rounded-md px-3 py-2 text-base text-slate-200"
+        >
+          <option value="date:desc">Data (mais recentes)</option>
+          <option value="date:asc">Data (mais antigas)</option>
+          <option value="amount:desc">Valor (maior)</option>
+          <option value="amount:asc">Valor (menor)</option>
+          <option value="description:asc">Descrição (A–Z)</option>
+          <option value="motor:asc">Motor (A–Z)</option>
+        </select>
+      </div>
+
+      {/* Mobile: lista em cards, sem rolagem horizontal */}
+      <ul aria-label="Transações" className="space-y-3 md:hidden">
+        {isLoading ? (
+          <li className="bg-slate-900 border border-slate-800 rounded-xl p-4 text-center text-slate-400">Carregando transações...</li>
+        ) : transactions?.items && transactions.items.length > 0 ? (
+          transactions.items.map((tx) => (
+            <li key={tx.id} className="bg-slate-900 border border-slate-800 rounded-xl p-4">
+              <div className="flex items-start justify-between gap-3">
+                <p className="min-w-0 break-words font-medium text-slate-200">{tx.rawDescription}</p>
+                <span className={`shrink-0 px-2 py-1 rounded-md text-xs font-bold ${Number(tx.amount) > 0 ? 'bg-green-950/50 text-green-400' : 'bg-red-950/50 text-red-400'}`}>
+                  R$ {Math.abs(Number(tx.amount)).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+                </span>
+              </div>
+              <p className="mt-2 text-sm text-slate-400">
+                {new Date(tx.occurredAt).toLocaleDateString("pt-BR")} · {tx.motor}
+              </p>
+              <button
+                type="button"
+                onClick={() => deleteTransaction.mutate({ id: tx.id })}
+                aria-label={`Excluir transação ${tx.rawDescription}`}
+                className="mt-2 flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md px-3 font-medium text-red-400 transition-colors hover:text-red-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400"
+              >
+                Excluir
+              </button>
+            </li>
+          ))
+        ) : (
+          <li className="bg-slate-900 border border-slate-800 rounded-xl p-4 text-center text-slate-400">Nenhuma transação encontrada.</li>
+        )}
+      </ul>
+
+      {/* Desktop: tabela completa */}
+      <div className="hidden bg-slate-900 border border-slate-800 rounded-xl shadow-sm overflow-hidden md:block">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[640px] text-left text-sm text-slate-300">
             <thead className="text-xs uppercase bg-slate-950 text-slate-400 border-b border-slate-800">
