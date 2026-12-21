@@ -4,6 +4,7 @@ import {
   buildMonthlyChecklist,
   canRegisterSharePayment,
   houseDueDate,
+  parseTitleCompetence,
   previousBillingPeriod,
 } from "../../lib/notifications";
 import { splitEqualCentsBalanced } from "../../lib/household";
@@ -68,6 +69,53 @@ describe("buildMonthlyChecklist (lembrete do dono)", () => {
     const c = buildMonthlyChecklist("2027-01", previous, previous);
     expect(c.complete).toBe(true);
     expect(c.message).toBeNull();
+  });
+  it("conta de novembro vencendo em dezembro não completa dezembro nem janeiro", () => {
+    const novembro = [
+      { title: "Aluguel — nov/2026", totalCents: 200000, billingPeriod: "2026-12" },
+      { title: "Condomínio — nov/2026", totalCents: 25000, billingPeriod: "2026-12" },
+      { title: "Água — nov/2026", totalCents: 5000, billingPeriod: "2026-12" },
+      { title: "Energia — nov/2026", totalCents: 30000, billingPeriod: "2026-12" },
+      { title: "Internet — nov/2026", totalCents: 9000, billingPeriod: "2026-12" },
+    ];
+    const dezembro = buildMonthlyChecklist("2026-12", novembro, []);
+    expect(dezembro.complete).toBe(false);
+    expect(dezembro.missing).toHaveLength(5);
+    const janeiro = buildMonthlyChecklist("2027-01", [], novembro);
+    expect(janeiro.complete).toBe(false);
+    expect(janeiro.missing.map((i) => i.key)).toEqual([
+      "agua",
+      "energia",
+      "internet",
+      "aluguel",
+      "condominio",
+    ]);
+    expect(janeiro.message).toContain("Adicionar os valores deste mês");
+  });
+  it("competência do título é reconhecida; sem mês no título, null", () => {
+    expect(parseTitleCompetence("Aluguel — nov/2026")).toBe("2026-11");
+    expect(parseTitleCompetence("Energia — jan/2027")).toBe("2027-01");
+    expect(parseTitleCompetence("Aluguel")).toBeNull();
+  });
+  it("contas do próprio mês completam item a item até sumir o lembrete", () => {
+    const janeiro = [
+      { title: "Aluguel — jan/2027", totalCents: 200000, billingPeriod: "2027-01" },
+      { title: "Condomínio — jan/2027", totalCents: 25000, billingPeriod: "2027-01" },
+      { title: "Internet — jan/2027", totalCents: 9000, billingPeriod: "2027-01" },
+    ];
+    const parcial = buildMonthlyChecklist("2027-01", janeiro, previous);
+    expect(parcial.missing.map((i) => i.key)).toEqual(["agua", "energia"]);
+    const completo = buildMonthlyChecklist(
+      "2027-01",
+      [
+        ...janeiro,
+        { title: "Água — jan/2027", totalCents: 5500, billingPeriod: "2027-01" },
+        { title: "Energia — jan/2027", totalCents: 31000, billingPeriod: "2027-01" },
+      ],
+      previous,
+    );
+    expect(completo.complete).toBe(true);
+    expect(completo.message).toBeNull();
   });
 });
 

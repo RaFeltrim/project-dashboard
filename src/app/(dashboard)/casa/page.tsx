@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { trpc } from "../../../lib/trpc";
 
 function brl(cents: number) {
@@ -45,6 +45,31 @@ export default function CasaPage() {
   const [billTitle, setBillTitle] = useState(prefill.item);
   const [billTotal, setBillTotal] = useState(prefill.sugestao);
   const [billDue, setBillDue] = useState(prefill.due);
+  // Competência (mês da conta) separada do vencimento: conta de novembro
+  // pode vencer dia 5 de dezembro e continua sendo de novembro.
+  const [billPeriod, setBillPeriod] = useState(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  });
+  // Confirmação própria (sem window.confirm): quem/quanto aguardando OK.
+  const [pendingConfirm, setPendingConfirm] = useState<{
+    shareId: string;
+    name: string;
+    amountCents: number;
+    billTitle: string;
+  } | null>(null);
+  const cancelConfirmRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (pendingConfirm) cancelConfirmRef.current?.focus();
+  }, [pendingConfirm]);
+  useEffect(() => {
+    if (!pendingConfirm) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setPendingConfirm(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [pendingConfirm]);
   const [payBankByShare, setPayBankByShare] = useState<Record<string, string>>({});
   const [pixBank, setPixBank] = useState("");
   const [pixType, setPixType] = useState<"CPF" | "CNPJ" | "EMAIL" | "PHONE" | "RANDOM">("EMAIL");
@@ -176,6 +201,42 @@ export default function CasaPage() {
                 {brl(month.data.myTotals.pendingCents)}
               </p>
             )}
+            {pendingConfirm && (
+              <div
+                role="alertdialog"
+                aria-modal="false"
+                aria-labelledby="confirm-pagamento-titulo"
+                aria-describedby="confirm-pagamento-texto"
+                className="rounded-lg border border-blue-800 bg-slate-950 p-4 space-y-3"
+              >
+                <p id="confirm-pagamento-titulo" className="font-medium text-slate-100">
+                  Registrar pagamento de {pendingConfirm.name}?
+                </p>
+                <p id="confirm-pagamento-texto" className="text-sm text-slate-300">
+                  {pendingConfirm.billTitle}: {brl(pendingConfirm.amountCents)}. Use quando ele
+                  já pagou, ex.: no Pix. Dá para desfazer depois.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    className={btnCls}
+                    disabled={markOtherPaid.isPending}
+                    onClick={() => {
+                      markOtherPaid.mutate({ shareId: pendingConfirm.shareId });
+                      setPendingConfirm(null);
+                    }}
+                  >
+                    Confirmar registro
+                  </button>
+                  <button
+                    ref={cancelConfirmRef}
+                    className="inline-flex min-h-[44px] items-center rounded-lg border border-slate-700 px-4 py-2 text-sm text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300"
+                    onClick={() => setPendingConfirm(null)}
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              </div>
+            )}
             {month.data?.bills.length === 0 && (
               <p className="text-sm text-slate-400">Nenhuma conta da casa neste mês.</p>
             )}
@@ -241,15 +302,14 @@ export default function CasaPage() {
                         <button
                           className={btnCls}
                           disabled={markOtherPaid.isPending}
-                          onClick={() => {
-                            if (
-                              window.confirm(
-                                `Registrar pagamento de ${share.name ?? "membro"} (${brl(share.amountDueCents)})? Use quando ele já pagou, ex.: no Pix.`,
-                              )
-                            ) {
-                              markOtherPaid.mutate({ shareId: share.id });
-                            }
-                          }}
+                          onClick={() =>
+                            setPendingConfirm({
+                              shareId: share.id,
+                              name: share.name ?? "membro",
+                              amountCents: share.amountDueCents,
+                              billTitle: bill.title,
+                            })
+                          }
                         >
                           Registrar pagamento de {share.name ?? "membro"}
                         </button>
@@ -271,13 +331,23 @@ export default function CasaPage() {
               </div>
             ))}
 
-            <div className="grid gap-2 sm:grid-cols-3">
+            <div className="grid gap-2 sm:grid-cols-4">
               <input
                 className={inputCls}
                 placeholder="Nova conta (ex.: Aluguel)"
                 value={billTitle}
                 onChange={(e) => setBillTitle(e.target.value)}
               />
+              <label className="block text-sm text-slate-300">
+                Competência (mês da conta)
+                <input
+                  className={inputCls}
+                  type="month"
+                  aria-label="Competência (mês da conta)"
+                  value={billPeriod}
+                  onChange={(e) => setBillPeriod(e.target.value)}
+                />
+              </label>
               <input
                 className={inputCls}
                 type="number"
@@ -297,13 +367,14 @@ export default function CasaPage() {
             </div>
             <button
               className={btnCls}
-              disabled={createBill.isPending || !billTitle || !billTotal || !billDue}
+              disabled={createBill.isPending || !billTitle || !billTotal || !billDue || !billPeriod}
               onClick={() =>
                 createBill.mutate({
                   householdId: household.data!.id,
                   title: billTitle,
                   totalAmount: Number(billTotal),
                   dueDate: new Date(`${billDue}T12:00:00`),
+                  billingPeriod: billPeriod,
                 })
               }
             >

@@ -88,6 +88,32 @@ export function buildDebtNotifications(
 export interface ChecklistBillInput {
   title: string;
   totalCents: number;
+  /** Competência registrada (YYYY-MM), quando conhecida. */
+  billingPeriod?: string;
+}
+
+const TITLE_MONTHS: Record<string, string> = {
+  jan: "01", fev: "02", mar: "03", abr: "04", mai: "05", jun: "06",
+  jul: "07", ago: "08", set: "09", out: "10", nov: "11", dez: "12",
+};
+
+/**
+ * Competência citada no título, ex.: "Aluguel — nov/2026" -> "2026-11".
+ * Contas antigas foram lançadas com vencimento no mês seguinte e a
+ * competência gravada herdou o mês do vencimento; o título é a fonte
+ * que distingue a competência real nesses registros.
+ */
+export function parseTitleCompetence(title: string): string | null {
+  const m = normalize(title).match(
+    /\b(jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)\/(\d{4})\b/,
+  );
+  if (!m) return null;
+  return `${m[2]}-${TITLE_MONTHS[m[1]]}`;
+}
+
+/** Competência efetiva da conta: título manda, senão a registrada. */
+export function billCompetence(bill: ChecklistBillInput): string | null {
+  return parseTitleCompetence(bill.title) ?? bill.billingPeriod ?? null;
 }
 
 export interface ChecklistItem {
@@ -113,6 +139,10 @@ export function buildMonthlyChecklist(
 ): MonthlyChecklist {
   const current = new Map<ApartmentItemKey, number>();
   for (const b of currentBills) {
+    // Conta de competência anterior (ex.: nov vencendo em dez) NÃO
+    // completa o checklist do mês corrente.
+    const competence = billCompetence(b);
+    if (competence && competence !== billingPeriod) continue;
     const key = matchApartmentItem(b.title);
     if (key) current.set(key, (current.get(key) ?? 0) + b.totalCents);
   }
