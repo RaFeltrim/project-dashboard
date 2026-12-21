@@ -48,3 +48,25 @@ export function isValidBillingPeriod(period: string): boolean {
 export function currentBillingPeriod(now = new Date()): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
 }
+
+/**
+ * Rateio igual balanceado no mês: o centavo ímpar vai para quem acumulou
+ * menos no período, então as metades do conjunto diferem no máximo R$ 0,01
+ * (determinístico: empate vai para o primeiro da lista).
+ * existingTotalsCents[i] = total já devido pela pessoa i no período.
+ */
+export function splitEqualCentsBalanced(
+  totalCents: number,
+  existingTotalsCents: number[],
+): number[] {
+  const parts = existingTotalsCents.length;
+  const baseParts = splitEqualCents(totalCents, parts);
+  const remainder = totalCents - Math.floor(totalCents / parts) * parts;
+  if (remainder === 0) return baseParts;
+  const order = existingTotalsCents
+    .map((total, i) => ({ total, i }))
+    .sort((a, b) => a.total - b.total || a.i - b.i);
+  const result = baseParts.map(() => Math.floor(totalCents / parts));
+  for (let k = 0; k < remainder; k++) result[order[k].i] += 1;
+  return result;
+}

@@ -1,0 +1,138 @@
+import { describe, expect, it } from "vitest";
+import {
+  buildDebtNotifications,
+  buildMonthlyChecklist,
+  canRegisterSharePayment,
+  houseDueDate,
+  previousBillingPeriod,
+} from "../../lib/notifications";
+import { splitEqualCentsBalanced } from "../../lib/household";
+import {
+  buildReminderEmail,
+  reminderConfigFromEnv,
+  reminderDedupeKey,
+  selectDueReminders,
+} from "../../lib/paymentReminders";
+
+describe("buildDebtNotifications (membro que deve)", () => {
+  it("soma partes pendentes do período e avisa vencimento dia 5", () => {
+    const n = buildDebtNotifications(
+      [
+        { billingPeriod: "2027-01", amountDueCents: 10000, amountPaidCents: null },
+        { billingPeriod: "2027-01", amountDueCents: 5001, amountPaidCents: 1 },
+        { billingPeriod: "2026-12", amountDueCents: 7000, amountPaidCents: 7000 },
+      ],
+      "Rafael",
+    );
+    expect(n).toHaveLength(1);
+    expect(n[0].pendingCents).toBe(15000);
+    expect(n[0].dueDay).toBe(5);
+    expect(n[0].message).toContain("para Rafael");
+    expect(n[0].message).toContain("dia 5");
+  });
+  it("some quando tudo pago", () => {
+    expect(
+      buildDebtNotifications(
+        [{ billingPeriod: "2027-01", amountDueCents: 100, amountPaidCents: 100 }],
+        "Rafael",
+      ),
+    ).toEqual([]);
+  });
+  it("houseDueDate é dia 5 do período", () => {
+    expect(houseDueDate("2027-01").getUTCDate()).toBe(5);
+    expect(previousBillingPeriod("2027-01")).toBe("2026-12");
+  });
+});
+
+describe("buildMonthlyChecklist (lembrete do dono)", () => {
+  const previous = [
+    { title: "Aluguel", totalCents: 200000 },
+    { title: "Condomínio", totalCents: 25000 },
+    { title: "Internet", totalCents: 9000 },
+    { title: "Água", totalCents: 5000 },
+    { title: "Energia", totalCents: 30000 },
+  ];
+  it("incompleto: lista o que falta, sugere fixos do mês anterior, água/energia sem sugestão", () => {
+    const c = buildMonthlyChecklist(
+      "2027-01",
+      [{ title: "Aluguel — jan/2027", totalCents: 200000 }],
+      previous,
+    );
+    expect(c.complete).toBe(false);
+    expect(c.missing.map((i) => i.key)).toEqual(["agua", "energia", "internet", "condominio"]);
+    expect(c.items.find((i) => i.key === "condominio")?.suggestedCents).toBe(25000);
+    expect(c.items.find((i) => i.key === "agua")?.suggestedCents).toBeNull();
+    expect(c.message).toContain("Adicionar os valores deste mês");
+  });
+  it("completo: sem lembrete", () => {
+    const c = buildMonthlyChecklist("2027-01", previous, previous);
+    expect(c.complete).toBe(true);
+    expect(c.message).toBeNull();
+  });
+});
+
+describe("canRegisterSharePayment", () => {
+  it("dono registra a do outro; membro só a própria; não-membro nunca", () => {
+    expect(canRegisterSharePayment({ actorId: "dono", actorRole: "OWNER", shareUserId: "outro" })).toBe(true);
+    expect(canRegisterSharePayment({ actorId: "membro", actorRole: "MEMBER", shareUserId: "membro" })).toBe(true);
+    expect(canRegisterSharePayment({ actorId: "membro", actorRole: "MEMBER", shareUserId: "dono" })).toBe(false);
+    expect(canRegisterSharePayment({ actorId: "fora", actorRole: null, shareUserId: "fora" })).toBe(false);
+  });
+});
+
+describe("splitEqualCentsBalanced (centavo do mês)", () => {
+  it("duas contas ímpares: metades do conjunto diferem no máximo 1 centavo", () => {
+    // Água 54,67 e Energia 308,35 (valores fictícios de teste do rateio).
+    const totals = [0, 0];
+    for (const total of [5467, 30835]) {
+      const parts = splitEqualCentsBalanced(total, totals);
+      expect(parts[0] + parts[1]).toBe(total);
+      totals[0] += parts[0];
+      totals[1] += parts[1];
+    }
+    expect(Math.abs(totals[0] - totals[1])).toBeLessThanOrEqual(1);
+    expect(totals[0] + totals[1]).toBe(5467 + 30835);
+  });
+  it("empate determinístico vai para o primeiro", () => {
+    expect(splitEqualCentsBalanced(101, [0, 0])).toEqual([51, 50]);
+    expect(splitEqualCentsBalanced(101, [51, 50])).toEqual([50, 51]);
+  });
+});
+
+describe("lembrete por e-mail (só para o dono configurado)", () => {
+  const now = new Date("2027-01-02T12:00:00Z");
+  const candidates = [
+    { key: "house-share:a", label: "Casa — Aluguel (minha parte)", amountCents: 10000, dueDate: new Date("2027-01-05T12:00:00Z") },
+    { key: "house-share:b", label: "Casa — Água (minha parte)", amountCents: 2500, dueDate: new Date("2027-01-02T12:00:00Z") },
+    { key: "invoice:c", label: "Fatura pendente", amountCents: 50000, dueDate: new Date("2027-01-20T12:00:00Z") },
+  ];
+  it("janela D-3 e no dia; fora da janela não entra", () => {
+    const due = selectDueReminders(candidates, now, [3, 0]);
+    expect(due.map((d) => d.key)).toEqual(["house-share:a", "house-share:b"]);
+  });
+  it("idempotência: mesma chave no mesmo dia, muda no dia seguinte", () => {
+    expect(reminderDedupeKey("house-share:a", now)).toBe("house-share:a:2027-01-02");
+    expect(reminderDedupeKey("house-share:a", new Date("2027-01-03T12:00:00Z"))).not.toBe(
+      reminderDedupeKey("house-share:a", now),
+    );
+  });
+  it("flag desligada por padrão e destinatário só vem da env (nunca de membro)", () => {
+    expect(reminderConfigFromEnv({}).enabled).toBe(false);
+    expect(reminderConfigFromEnv({}).recipient).toBeNull();
+    const cfg = reminderConfigFromEnv({
+      FINANCE_REMINDER_EMAIL_ENABLED: "true",
+      FINANCE_REMINDER_EMAIL: "dono@example.com",
+    });
+    expect(cfg.enabled).toBe(true);
+    // O único destinatário possível é o da env; nenhum e-mail de membro
+    // (ex.: login fictício de outro membro) entra na configuração.
+    expect(cfg.recipient).toBe("dono@example.com");
+    expect(cfg.leadDays).toEqual([3, 0]);
+  });
+  it("e-mail lista o que vence, valor e data", () => {
+    const email = buildReminderEmail(selectDueReminders(candidates, now, [3, 0]), now);
+    expect(email.text).toContain("Aluguel");
+    expect(email.text).toContain("vence em 3 dia(s)");
+    expect(email.text).toContain("vence hoje");
+  });
+});
